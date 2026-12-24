@@ -13,9 +13,6 @@ appId: com.andarbahar.app
 - tapOn: '••••••••'
 - inputText: 'admin123'
 - tapOn: 'Sign in'
-- tapOn:
-    text: 'Not Now'
-    optional: true
 - extendedWaitUntil:
     visible: 'Pick your own password'
     timeout: 120000
@@ -33,7 +30,8 @@ appId: com.andarbahar.app
     index: 1
 - inputText: 'test-only-pass'
 - takeScreenshot: password
-- tapOn: 'Change password'
+# From the keyboard: on a small screen the button is below it until you scroll.
+- pressKey: Enter
 - extendedWaitUntil:
     visible: 'What is your mobile number\?'
     timeout: 120000

@@ -157,7 +157,18 @@ jobs:
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          # iOS puts "Save Password?" over the app after signing in, and the
+          # checks cannot see it to dismiss it. The settings only exist once the
+          # phone has started, and are only read when it starts.
+          xcrun simctl shutdown "$UDID"
+          SETTINGS="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"
+          for f in UserSettings.plist EffectiveUserSettings.plist PublicInfo/PublicEffectiveUserSettings.plist; do
+            [ -f "$SETTINGS/$f" ] || { echo "no $f"; continue; }
+            plutil -replace restrictedBool.allowPasswordAutoFill -json '{"value":false}' "$SETTINGS/$f"
+          done
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl install "$UDID" mobile/ios/build/Build/Products/Release-iphonesimulator/AndarBahar.app
           mkdir -p phone-test
           xcrun simctl launch "$UDID" com.andarbahar.app

@@ -73,6 +73,7 @@ export function ChangePasswordScreen() {
           onChangeText={setConfirmPassword}
           secureTextEntry
           autoCapitalize="none"
+          returnKeyType="go"
           onSubmitEditing={submit}
         />
 
