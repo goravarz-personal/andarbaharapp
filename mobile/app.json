@@ -7,15 +7,12 @@
     "icon": "./assets/icon.png",
     "scheme": "andarbahar",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B3D2E"
-    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.andarbahar.app"
+      "bundleIdentifier": "com.andarbahar.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.andarbahar.app",
@@ -23,7 +20,11 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B3D2E"
       },
-      "edgeToEdgeEnabled": true
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -34,6 +35,24 @@
       "defaultApiPort": 4000
     },
     "description": "Game nights, chips, and who bought dinner.",
-    "primaryColor": "#0B3D2E"
+    "primaryColor": "#0B3D2E",
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240,
+          "backgroundColor": "#0B3D2E"
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      "expo-system-ui"
+    ]
   }
 }
