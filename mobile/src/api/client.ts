@@ -1,4 +1,5 @@
 import type {
+  GroupStats,
   Dashboard,
   ExpenseInput,
   Game,
@@ -117,6 +118,11 @@ export class ApiClient {
 
   dashboard() {
     return this.request<Dashboard>('/dashboard');
+  }
+
+  /** The whole group's numbers, optionally only since a given moment. */
+  groupStats(from?: string) {
+    return this.request<GroupStats>(`/stats${from ? `?from=${encodeURIComponent(from)}` : ''}`);
   }
 
   // --- players ------------------------------------------------------------

@@ -27,6 +27,9 @@ export function useApiQuery<T>(run: (api: ApiClient) => Promise<T>, deps: unknow
   const runRef = useRef(run);
   runRef.current = run;
   const mounted = useRef(true);
+  // Only the newest request may answer, so switching quickly between two
+  // periods cannot leave the slower one's numbers on screen.
+  const latest = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -37,21 +40,23 @@ export function useApiQuery<T>(run: (api: ApiClient) => Promise<T>, deps: unknow
 
   const load = useCallback(
     async (isRefresh: boolean) => {
+      const request = ++latest.current;
+      const stale = () => !mounted.current || request !== latest.current;
       if (isRefresh) setRefreshing(true);
       try {
         const result = await runRef.current(api);
-        if (!mounted.current) return;
+        if (stale()) return;
         setData(result);
         setError(null);
       } catch (caught) {
-        if (!mounted.current) return;
+        if (stale()) return;
         if (caught instanceof ApiError && caught.isAuthError) {
           await signOut();
           return;
         }
         setError(caught instanceof Error ? caught.message : 'Something went wrong.');
       } finally {
-        if (mounted.current) {
+        if (!stale()) {
           setLoading(false);
           setRefreshing(false);
         }

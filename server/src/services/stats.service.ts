@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { sum } from '../lib/money';
-import { gameInclude, ledgerOf, serializeGameSummary } from './game.service';
+import { gameInclude, ledgerOf, serializeGameSummary, type GameWithRelations } from './game.service';
+import type { PlayerLedgerLine } from './ledger.service';
 
 export interface PlayerStats {
   gamesPlayed: number;
@@ -33,6 +34,25 @@ export interface PlayerHistoryRow {
   isTopWinner: boolean;
 }
 
+/** One player's line from one night, or null if they have no result yet. */
+function historyRow(game: GameWithRelations, line: PlayerLedgerLine | undefined): PlayerHistoryRow | null {
+  if (!line || line.net === null || line.tableNet === null || line.cashOut === null) return null;
+  return {
+    gameId: game.id,
+    playedOn: game.playedOn.toISOString(),
+    title: game.title,
+    location: game.location,
+    playerCount: game.players.length,
+    buyIn: line.buyIn,
+    cashOut: line.cashOut,
+    tableNet: line.tableNet,
+    expenseShare: line.expenseShare,
+    net: line.net,
+    isWinner: line.isWinner,
+    isTopWinner: line.isTopWinner,
+  };
+}
+
 /**
  * History and stats are worked out from the games as they stand right now,
  * never cached, so correcting a buy-in weeks later fixes every number that
@@ -51,22 +71,11 @@ async function historyFor(userId: string, where: Prisma.GameWhereInput = {}): Pr
     // A night still being played has no settled result, and dinner has not
     // found its owner yet. It stays out of everyone's record until it is done.
     if (!ledger.complete) continue;
-    const line = ledger.lines.find((candidate) => candidate.userId === userId);
-    if (!line || line.net === null || line.tableNet === null || line.cashOut === null) continue;
-    rows.push({
-      gameId: game.id,
-      playedOn: game.playedOn.toISOString(),
-      title: game.title,
-      location: game.location,
-      playerCount: game.players.length,
-      buyIn: line.buyIn,
-      cashOut: line.cashOut,
-      tableNet: line.tableNet,
-      expenseShare: line.expenseShare,
-      net: line.net,
-      isWinner: line.isWinner,
-      isTopWinner: line.isTopWinner,
-    });
+    const row = historyRow(
+      game,
+      ledger.lines.find((candidate) => candidate.userId === userId),
+    );
+    if (row) rows.push(row);
   }
   return rows;
 }
@@ -118,22 +127,11 @@ export async function getLeaderboard() {
     .map((user) => {
       const rows: PlayerHistoryRow[] = [];
       for (const { game, lines } of ledgers) {
-        const line = lines.find((candidate) => candidate.userId === user.id);
-        if (!line || line.net === null || line.tableNet === null || line.cashOut === null) continue;
-        rows.push({
-          gameId: game.id,
-          playedOn: game.playedOn.toISOString(),
-          title: game.title,
-          location: game.location,
-          playerCount: game.players.length,
-          buyIn: line.buyIn,
-          cashOut: line.cashOut,
-          tableNet: line.tableNet,
-          expenseShare: line.expenseShare,
-          net: line.net,
-          isWinner: line.isWinner,
-          isTopWinner: line.isTopWinner,
-        });
+        const row = historyRow(
+          game,
+          lines.find((candidate) => candidate.userId === user.id),
+        );
+        if (row) rows.push(row);
       }
       return { ...user, stats: summarise(rows) };
     })
@@ -160,5 +158,109 @@ export async function getDashboard(userId: string) {
     stats: summarise(history),
     totals: { games: gameCount, players: playerCount },
     recentGames: recentGames.map(serializeGameSummary),
+  };
+}
+
+/**
+ * The whole group's numbers, open to every player like the rest of the ledger.
+ *
+ * Everything here covers finished nights, the same as everyone's own record.
+ * Players who have since been deactivated are kept in: they were at the table,
+ * and leaving them out would stop the figures adding up to the totals.
+ */
+export async function getGroupStats(from?: Date) {
+  const games = await prisma.game.findMany({
+    where: from ? { playedOn: { gte: from } } : {},
+    include: gameInclude,
+    orderBy: { playedOn: 'desc' },
+  });
+
+  const all = games.map((game) => ({ game, ledger: ledgerOf(game) }));
+  const finished = all.filter((entry) => entry.ledger.complete);
+
+  const nights = finished.map(({ game, ledger }) => {
+    const topWinner = ledger.lines.find((line) => line.isTopWinner);
+    return {
+      gameId: game.id,
+      playedOn: game.playedOn.toISOString(),
+      title: game.title,
+      playerCount: ledger.lines.length,
+      buyInCount: sum(ledger.lines.map((line) => line.buyInCount)),
+      buyIn: ledger.totals.buyIn,
+      cashOut: ledger.totals.cashOut,
+      expenses: ledger.totals.expenses,
+      /** buyIn - cashOut. Anything but zero is a night that does not add up. */
+      difference: ledger.totals.difference,
+      topWinner: topWinner
+        ? { userId: topWinner.userId, displayName: topWinner.displayName, tableNet: topWinner.tableNet }
+        : null,
+    };
+  });
+
+  const people = new Map<
+    string,
+    {
+      user: GameWithRelations['players'][number]['user'];
+      rows: PlayerHistoryRow[];
+      buyInCount: number;
+      rebuys: number;
+      dinnersCarried: number;
+    }
+  >();
+  for (const { game, ledger } of finished) {
+    for (const seat of game.players) {
+      const line = ledger.lines.find((candidate) => candidate.userId === seat.userId);
+      const row = historyRow(game, line);
+      if (!line || !row) continue;
+      const person = people.get(seat.userId) ?? {
+        user: seat.user,
+        rows: [],
+        buyInCount: 0,
+        rebuys: 0,
+        dinnersCarried: 0,
+      };
+      person.rows.push(row);
+      person.buyInCount += line.buyInCount;
+      // The first trip is sitting down; only the ones after it are going back.
+      person.rebuys += Math.max(0, line.buyInCount - 1);
+      if (line.isTopWinner && ledger.totals.dinner > 0) person.dinnersCarried += 1;
+      people.set(seat.userId, person);
+    }
+  }
+
+  const players = [...people.values()]
+    .map(({ user, rows, buyInCount, rebuys, dinnersCarried }) => {
+      const stats = summarise(rows);
+      return {
+        ...user,
+        ...stats,
+        buyInCount,
+        rebuys,
+        averageBuyIn: Math.round(stats.totalBuyIn / rows.length),
+        totalExpenseShare: sum(rows.map((row) => row.expenseShare)),
+        dinnersCarried,
+      };
+    })
+    .sort((a, b) => b.netProfit - a.netProfit || a.displayName.localeCompare(b.displayName));
+
+  const totalBuyIn = sum(nights.map((night) => night.buyIn));
+  const seats = sum(nights.map((night) => night.playerCount));
+
+  return {
+    overview: {
+      nights: nights.length,
+      nightsInPlay: all.length - finished.length,
+      players: players.length,
+      totalBuyIn,
+      averagePot: nights.length === 0 ? 0 : Math.round(totalBuyIn / nights.length),
+      biggestPot: Math.max(0, ...nights.map((night) => night.buyIn)),
+      averagePlayers: nights.length === 0 ? 0 : Math.round((seats / nights.length) * 10) / 10,
+      rebuys: sum(players.map((player) => player.rebuys)),
+      dinner: sum(finished.map((entry) => entry.ledger.totals.dinner)),
+      otherExpenses: sum(finished.map((entry) => entry.ledger.totals.otherExpenses)),
+      unbalancedNights: nights.filter((night) => night.difference !== 0).length,
+    },
+    players,
+    nights,
   };
 }

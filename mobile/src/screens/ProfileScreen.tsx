@@ -150,6 +150,12 @@ export function ProfileScreen() {
           onPress={() => navigation.navigate('AddPhone')}
         />
         <Row
+          title="Group stats"
+          subtitle="Every player and every night"
+          left={<Ionicons name="stats-chart-outline" size={18} color={colors.feltSoft} />}
+          onPress={() => navigation.navigate('GroupStats')}
+        />
+        <Row
           title="Server"
           subtitle={apiUrl}
           left={<Ionicons name="cloud-outline" size={18} color={colors.feltSoft} />}

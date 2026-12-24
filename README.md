@@ -99,6 +99,12 @@ players, renames anyone, promotes other admins, resets passwords, and deletes
 anything that was entered wrong. Everyone else reads the ledger and changes
 nothing in it.
 
+**Group stats.** Everyone gets a page of the whole group's numbers, for all
+time, this year, or the last 90 or 30 days: chips bought, the average and
+biggest pot, what dinner and everything else cost, and any night that does not
+add up. Below that it goes player by player — bought in, cashed out, costs,
+rebuys, dinners paid — or night by night. Only finished nights count.
+
 ## Getting it online
 
 Most people want this on the internet, not on a laptop — so friends can open a
@@ -217,7 +223,7 @@ costs back, negated. That is the books being right, not wrong.
 
 | | Player | Admin |
 | --- | --- | --- |
-| See every game, player and payment | yes | yes |
+| See every game, player, payment and the group stats | yes | yes |
 | Edit their own profile and password | yes | yes |
 | Open games, seat players, record buy-ins and cash-outs | no | yes |
 | Add and remove what the night cost | no | yes |
@@ -255,7 +261,7 @@ A few rules are deliberate rather than incidental:
 ## Development
 
 ```bash
-npm test           # 78 tests: the night's arithmetic and the API end to end
+npm test           # 82 tests: the night's arithmetic and the API end to end
 npm run typecheck  # both halves
 npm run server     # API with reload on save
 npm run mobile     # Expo dev server
@@ -280,6 +286,7 @@ All routes live under `/api` and need `Authorization: Bearer <token>` except
 | `GET` `PATCH` | `/auth/me` | Your account |
 | `POST` | `/auth/change-password` | Returns a fresh token |
 | `GET` | `/dashboard` | Home screen figures |
+| `GET` | `/stats` | The whole group's numbers, `?from=` to narrow |
 | `GET` `POST` | `/players` | Roster · add (admin) |
 | `GET` | `/players/leaderboard` | Ranked by lifetime net |
 | `GET` | `/players/:id` | Profile, stats and history |
