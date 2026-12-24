@@ -107,9 +107,10 @@ jobs:
             server.log
 
   ios-test:
-    # Expo 57 needs Xcode 26.4 or later, so macOS 26. The Intel machines, because
-    # GitHub often has no Apple silicon ones free and gives up after 15 minutes.
-    runs-on: macos-26-intel
+    # Expo 57 needs Xcode 26.4 or later, so macOS 26. If GitHub has no machine
+    # free it cancels this job after 15 minutes: run it again later. The Intel
+    # ones (macos-26-intel) are easier to get but too slow for the sign-in.
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       EXPO_PUBLIC_API_URL: http://localhost:4000
