@@ -190,8 +190,8 @@ export interface Dashboard {
   recentGames: GameSummary[];
 }
 
-/** One player across every finished night in the period. Admins only. */
-export interface AdminPlayerStats extends PersonRef, PlayerStats {
+/** One player across every finished night in the period. */
+export interface GroupPlayerStats extends PersonRef, PlayerStats {
   /** Every trip to the banker, the first included. */
   buyInCount: number;
   /** Trips after the first one of the night. */
@@ -201,7 +201,7 @@ export interface AdminPlayerStats extends PersonRef, PlayerStats {
   dinnersCarried: number;
 }
 
-export interface AdminNightStats {
+export interface GroupNightStats {
   gameId: string;
   playedOn: string;
   title: string | null;
@@ -215,7 +215,7 @@ export interface AdminNightStats {
   topWinner: { userId: string; displayName: string; tableNet: number | null } | null;
 }
 
-export interface AdminStats {
+export interface GroupStats {
   overview: {
     nights: number;
     nightsInPlay: number;
@@ -229,8 +229,8 @@ export interface AdminStats {
     otherExpenses: number;
     unbalancedNights: number;
   };
-  players: AdminPlayerStats[];
-  nights: AdminNightStats[];
+  players: GroupPlayerStats[];
+  nights: GroupNightStats[];
 }
 
 export interface LeaderboardRow extends PersonRef {

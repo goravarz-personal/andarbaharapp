@@ -163,15 +163,13 @@ export function DashboardScreen() {
           style={styles.cta}
         />
       ) : null}
-      {isAdmin ? (
-        <Button
-          label="Group stats"
-          variant="secondary"
-          icon="stats-chart"
-          onPress={() => navigation.navigate('AdminStats')}
-          style={styles.stats}
-        />
-      ) : null}
+      <Button
+        label="Group stats"
+        variant="secondary"
+        icon="stats-chart"
+        onPress={() => navigation.navigate('GroupStats')}
+        style={styles.stats}
+      />
 
       <Text style={styles.footprint}>
         {totals.games} games · {totals.players} players on the books

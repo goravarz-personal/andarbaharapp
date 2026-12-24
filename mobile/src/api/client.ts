@@ -1,5 +1,5 @@
 import type {
-  AdminStats,
+  GroupStats,
   Dashboard,
   ExpenseInput,
   Game,
@@ -120,9 +120,9 @@ export class ApiClient {
     return this.request<Dashboard>('/dashboard');
   }
 
-  /** Admins only - the server refuses everyone else. */
-  adminStats(from?: string) {
-    return this.request<AdminStats>(`/stats${from ? `?from=${encodeURIComponent(from)}` : ''}`);
+  /** The whole group's numbers, optionally only since a given moment. */
+  groupStats(from?: string) {
+    return this.request<GroupStats>(`/stats${from ? `?from=${encodeURIComponent(from)}` : ''}`);
   }
 
   // --- players ------------------------------------------------------------

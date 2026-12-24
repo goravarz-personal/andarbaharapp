@@ -162,13 +162,13 @@ export async function getDashboard(userId: string) {
 }
 
 /**
- * The whole group's numbers, for admins only.
+ * The whole group's numbers, open to every player like the rest of the ledger.
  *
  * Everything here covers finished nights, the same as everyone's own record.
  * Players who have since been deactivated are kept in: they were at the table,
  * and leaving them out would stop the figures adding up to the totals.
  */
-export async function getAdminStats(from?: Date) {
+export async function getGroupStats(from?: Date) {
   const games = await prisma.game.findMany({
     where: from ? { playedOn: { gte: from } } : {},
     include: gameInclude,

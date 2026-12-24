@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { authRouter } from './auth.routes';
 import { playersRouter } from './players.routes';
 import { gamesRouter } from './games.routes';
-import { requireAdmin, requireAuth, currentUser } from '../middleware/auth';
+import { requireAuth, currentUser } from '../middleware/auth';
 import { asyncHandler } from '../middleware/validate';
-import { getAdminStats, getDashboard } from '../services/stats.service';
+import { getGroupStats, getDashboard } from '../services/stats.service';
 import { env } from '../lib/env';
 import { ApiError } from '../lib/errors';
 
@@ -26,14 +26,13 @@ apiRouter.get(
 apiRouter.get(
   '/stats',
   requireAuth,
-  requireAdmin,
   asyncHandler(async (req, res) => {
     let from: Date | undefined;
     if (req.query.from !== undefined) {
       from = new Date(String(req.query.from));
       if (Number.isNaN(from.getTime())) throw ApiError.badRequest('That is not a date.');
     }
-    res.json(await getAdminStats(from));
+    res.json(await getGroupStats(from));
   }),
 );
 

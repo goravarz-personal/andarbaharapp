@@ -20,7 +20,7 @@ import { formatMoney } from '../utils/money';
 import { formatDate, plural } from '../utils/date';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
-import type { AdminPlayerStats, AdminStats } from '../api/types';
+import type { GroupPlayerStats, GroupStats } from '../api/types';
 
 type Period = 'ALL' | 'YEAR' | 'D90' | 'D30';
 type Breakdown = 'PLAYERS' | 'NIGHTS';
@@ -35,21 +35,21 @@ function startOf(period: Period): string | undefined {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).toISOString();
 }
 
-const SORTS: Record<Sort, (row: AdminPlayerStats) => number> = {
+const SORTS: Record<Sort, (row: GroupPlayerStats) => number> = {
   NET: (row) => row.netProfit,
   BUYIN: (row) => row.totalBuyIn,
   REBUYS: (row) => row.rebuys,
 };
 
-/** The whole group's numbers. The server turns away anyone who is not an admin. */
-export function AdminStatsScreen() {
+/** The whole group's numbers. */
+export function GroupStatsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [period, setPeriod] = useState<Period>('ALL');
   const [view, setView] = useState<Breakdown>('PLAYERS');
   const [sort, setSort] = useState<Sort>('NET');
 
-  const { data, loading, error, refreshing, refetch } = useApiQuery<AdminStats>(
-    (api) => api.adminStats(startOf(period)),
+  const { data, loading, error, refreshing, refetch } = useApiQuery<GroupStats>(
+    (api) => api.groupStats(startOf(period)),
     [period],
   );
 

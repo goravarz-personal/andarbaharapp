@@ -787,13 +787,13 @@ describe('history and stats', () => {
     expect(forArjun.body.games).toHaveLength(0);
   });
 
-  describe('the admin stats', () => {
+  describe('the group stats', () => {
     const load = async (query = '') =>
       (await request(app).get(`/api/stats${query}`).set(auth(adminToken)).expect(200)).body;
 
-    it('are for admins only', async () => {
-      const refused = await request(app).get('/api/stats').set(auth(playerToken)).expect(403);
-      expect(refused.body.players).toBeUndefined();
+    it('are open to every player, but not to strangers', async () => {
+      const seen = await request(app).get('/api/stats').set(auth(playerToken)).expect(200);
+      expect(seen.body).toEqual(await load());
       await request(app).get('/api/stats').expect(401);
     });
 
