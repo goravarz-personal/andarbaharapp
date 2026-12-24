@@ -2,7 +2,9 @@
 # .github/workflows/phone-apps.yml on an emulator and a simulator.
 appId: com.andarbahar.app
 ---
-- launchApp
+- launchApp:
+    clearState: true
+    clearKeychain: true
 - extendedWaitUntil:
     visible: 'Sign in'
     timeout: 60000
@@ -19,7 +21,7 @@ appId: com.andarbahar.app
     text: 'Not Now'
     optional: true
 - extendedWaitUntil:
-    visible: 'What is your mobile number?'
+    visible: 'What is your mobile number\?'
     timeout: 30000
 - takeScreenshot: 3-mobile-number
 - inputText: '9876543210'

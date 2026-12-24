@@ -7,7 +7,6 @@ import { Button, Card, TextField } from '../components';
 import { useAuth } from '../state/AuthContext';
 import { ApiError } from '../api/client';
 import { looksLikeANumber } from '../utils/phone';
-import { useLeaveGate } from '../navigation/useLeaveGate';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -23,9 +22,8 @@ import type { RootStackParamList } from '../navigation/types';
 export function AddPhoneScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AddPhone'>>();
   const navigation = useNavigation();
-  const { api, user, mustAddPhone, refreshUser, signOut } = useAuth();
+  const { api, user, refreshUser, signOut } = useAuth();
   const forced = route.params?.forced ?? false;
-  useLeaveGate(forced, mustAddPhone);
 
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +42,7 @@ export function AddPhoneScreen() {
       // is on file, and the app asks it again rather than assuming.
       await refreshUser();
       if (!forced) navigation.goBack();
-      // When it was forced, useLeaveGate takes it from here.
+      // When it was forced, RootNavigator moves them on.
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : 'Could not save your number.',

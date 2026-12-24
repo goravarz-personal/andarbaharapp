@@ -1,0 +1,45 @@
+# Someone new: signs in with a password they were handed, picks their own, adds
+# a number, and has to land on Home.
+appId: com.andarbahar.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 60000
+- tapOn: 'ravi'
+- inputText: 'admin'
+- tapOn: '••••••••'
+- inputText: 'admin123'
+- tapOn: 'Sign in'
+- tapOn:
+    text: 'Not Now'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Pick your own password'
+    timeout: 30000
+# Each label is there twice: the words above the box, then the box.
+- tapOn:
+    text: 'Temporary password'
+    index: 1
+- inputText: 'admin123'
+- tapOn:
+    text: 'New password'
+    index: 1
+- inputText: 'test-only-pass'
+- tapOn:
+    text: 'New password again'
+    index: 1
+- inputText: 'test-only-pass'
+- takeScreenshot: password
+- tapOn: 'Change password'
+- extendedWaitUntil:
+    visible: 'What is your mobile number\?'
+    timeout: 30000
+- inputText: '9123456780'
+- tapOn: 'Save my number'
+- extendedWaitUntil:
+    visible: 'Recent games'
+    timeout: 30000
+- takeScreenshot: admin-home

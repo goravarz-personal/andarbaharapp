@@ -97,7 +97,7 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
-            maestro test mobile/.maestro/smoke.yaml --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
+            maestro test mobile/.maestro --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -153,7 +153,7 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" mobile/ios/build/Build/Products/Release-iphonesimulator/AndarBahar.app
-          maestro --device "$UDID" test mobile/.maestro/smoke.yaml --test-output-dir phone-test
+          maestro --device "$UDID" test mobile/.maestro --test-output-dir phone-test
       - if: always()
         uses: actions/upload-artifact@v4
         with:

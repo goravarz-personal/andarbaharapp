@@ -99,6 +99,12 @@ export function RootNavigator() {
   const mustChangePassword = status === 'signedIn' && user?.mustChangePassword;
   // Then a number to send the night's results to. Both are walls rather than
   // prompts: there is nothing else in the app until they are done.
+  //
+  // Both screens are in the main stack too, for opening by choice. The
+  // navigationKey says the wall is a different screen from that one, so once
+  // the job is done it goes away and the app starts at Home. Without it people
+  // are left on the form they just filled in, and moving them off it afterwards
+  // crashes the Android app.
   const needsPhone = status === 'signedIn' && !mustChangePassword && mustAddPhone;
 
   return (
@@ -124,6 +130,7 @@ export function RootNavigator() {
           </>
         ) : mustChangePassword ? (
           <Stack.Screen
+            navigationKey="wall"
             name="ChangePassword"
             component={ChangePasswordScreen}
             initialParams={{ forced: true }}
@@ -131,6 +138,7 @@ export function RootNavigator() {
           />
         ) : needsPhone ? (
           <Stack.Screen
+            navigationKey="wall"
             name="AddPhone"
             component={AddPhoneScreen}
             initialParams={{ forced: true }}

@@ -113,6 +113,7 @@ export function TextField({
     <View style={[styles.fieldWrap, style]}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={colors.inkFaint}
         {...inputProps}
         style={[styles.input, error ? styles.inputError : null, inputProps.multiline && styles.inputMultiline]}
