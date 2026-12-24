@@ -94,7 +94,7 @@ jobs:
           profile: pixel_6
           script: |
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
-            maestro test mobile/.maestro/smoke.yaml --test-output-dir phone-test
+            maestro test mobile/.maestro/smoke.yaml --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
