@@ -27,9 +27,10 @@ appId: com.andarbahar.app
     timeout: 120000
 - takeScreenshot: 4-home
 - tapOn: 'Games.*'
-- assertVisible: 'Saturday-Regular'
+# iPhones read a whole card out as one piece of text, starting with the name.
+- assertVisible: 'Saturday-Regular.*'
 - takeScreenshot: 5-games
-- tapOn: 'Saturday-Regular'
+- tapOn: 'Saturday-Regular.*'
 - extendedWaitUntil:
     visible: 'Chips bought'
     timeout: 120000
