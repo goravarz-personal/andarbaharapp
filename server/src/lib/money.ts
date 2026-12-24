@@ -32,3 +32,12 @@ export function splitEvenly(amount: number, count: number): number[] {
   const shares = Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
   return negative ? shares.map((share) => -share) : shares;
 }
+
+/** "₹1,23,456.50", for text the server writes itself. */
+export function formatRupees(minor: number): string {
+  const major = minor / MINOR_UNITS_PER_MAJOR;
+  return `₹${major.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(major) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}

@@ -207,7 +207,7 @@ export function GameEditorScreen() {
           onPress={() =>
             confirm({
               title: 'Delete this game?',
-              message: 'This cannot be undone.',
+              message: 'You can bring it back later from Games, then Change log and deleted nights.',
               cancelLabel: 'Keep it',
               confirmLabel: 'Delete',
               destructive: true,

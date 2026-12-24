@@ -460,14 +460,177 @@ describe('games', () => {
       .expect(409);
   });
 
-  it('deletes a game and everything hanging off it', async () => {
+  it('drops a deleted night out of everything, and brings it back exactly as it was', async () => {
     const game = await startGame();
     await seat(game.id, { userId: ravi.id, buyIn: rs(1000) });
-    await request(app).delete(`/api/games/${game.id}`).set(auth(adminToken)).expect(200);
+    const read = (path: string) => request(app).get(path).set(auth(adminToken));
+    const before = (await read(`/api/games/${game.id}`).expect(200)).body.game;
 
-    expect(await prisma.gamePlayer.count({ where: { gameId: game.id } })).toBe(0);
-    expect(await prisma.buyIn.count()).toBe(0);
-    await request(app).get(`/api/games/${game.id}`).set(auth(adminToken)).expect(404);
+    await request(app).delete(`/api/games/${game.id}`).set(auth(adminToken)).expect(200);
+    await read(`/api/games/${game.id}`).expect(404);
+    expect((await read('/api/games')).body.games).toEqual([]);
+    expect((await read('/api/dashboard')).body).toMatchObject({
+      totals: { games: 0 },
+      recentGames: [],
+    });
+    expect((await read('/api/stats')).body.overview.nightsInPlay).toBe(0);
+    // Nothing can be written to it while it is gone.
+    await request(app)
+      .post(`/api/games/${game.id}/players`)
+      .set(auth(adminToken))
+      .send({ userId: meera.id })
+      .expect(404);
+
+    const deleted = (await read('/api/games/deleted').expect(200)).body.games;
+    expect(deleted).toMatchObject([{ id: game.id, playerCount: 1 }]);
+
+    const restore = () =>
+      request(app).post(`/api/games/${game.id}/restore`).set(auth(adminToken));
+    const back = await restore().expect(200);
+    expect({ ...back.body.game, updatedAt: null }).toEqual({ ...before, updatedAt: null });
+    expect((await read('/api/games/deleted')).body.games).toEqual([]);
+    // There is nothing left to bring back a second time.
+    await restore().expect(404);
+  });
+
+  it('takes a deleted night off everyone\'s record', async () => {
+    const game = await startGame();
+    const seated = await seat(game.id, { userId: ravi.id, buyIn: rs(1000) });
+    await request(app)
+      .post(`/api/games/${game.id}/players/${seated.game.players[0].id}/cash-out`)
+      .set(auth(adminToken))
+      .send({ amount: rs(1500) })
+      .expect(200);
+    const played = async () => {
+      const profile = await request(app).get(`/api/players/${ravi.id}`).set(auth(adminToken));
+      const board = await request(app).get('/api/players/leaderboard').set(auth(adminToken));
+      const row = board.body.leaderboard.find((r: { id: string }) => r.id === ravi.id);
+      return [profile.body.stats.gamesPlayed, row.stats.gamesPlayed];
+    };
+
+    expect(await played()).toEqual([1, 1]);
+    await request(app).delete(`/api/games/${game.id}`).set(auth(adminToken)).expect(200);
+    expect(await played()).toEqual([0, 0]);
+  });
+});
+
+describe('the change log', () => {
+  const as = (token: string) => ({
+    get: (path: string) => request(app).get(path).set(auth(token)),
+    post: (path: string, body = {}) => request(app).post(path).set(auth(token)).send(body),
+    patch: (path: string, body = {}) => request(app).patch(path).set(auth(token)).send(body),
+    delete: (path: string) => request(app).delete(path).set(auth(token)),
+  });
+  const summaries = async (query = '') =>
+    (await as(adminToken).get(`/api/changes${query}`).expect(200)).body.changes.map(
+      (change: { summary: string }) => change.summary,
+    );
+
+  it('says who did what to a night, newest first', async () => {
+    const me = as(adminToken);
+    const base = `/api/games/${(await me.post('/api/games', { playedOn: new Date().toISOString(), title: 'Saturday' }).expect(201)).body.game.id}`;
+    const seated = await me.post(`${base}/players`, { userId: ravi.id, buyIn: rs(150000) }).expect(201);
+    const seatPath = `${base}/players/${seated.body.game.players[0].id}`;
+    const bought = await me.post(`${seatPath}/buy-ins`, { amount: rs(500) }).expect(201);
+    await me.delete(`${seatPath}/buy-ins/${bought.body.game.players[0].buyIns[1].id}`).expect(200);
+    await me.patch(seatPath, { isBanker: true }).expect(200);
+    const spent = await me
+      .post(`${base}/expenses`, {
+        type: 'TRAVEL',
+        amount: rs(600),
+        label: 'Cab',
+        paidById: ravi.id,
+        shareUserIds: [ravi.id],
+      })
+      .expect(201);
+    const expensePath = `${base}/expenses/${spent.body.game.expenses[0].id}`;
+    await me.patch(expensePath, { amount: rs(650.5) }).expect(200);
+    await me.delete(expensePath).expect(200);
+    await me.post(`${seatPath}/cash-out`, { amount: rs(900) }).expect(200);
+    await me.delete(`${seatPath}/cash-out`).expect(200);
+    // Nothing to undo the second time, so nothing to write down.
+    await me.delete(`${seatPath}/cash-out`).expect(200);
+    await me.post(`${seatPath}/cash-out`, { amount: 0 }).expect(200);
+    await me.post(`${base}/end`).expect(200);
+    await me.post(`${base}/reopen`).expect(200);
+    await me.patch(base, { title: 'Sunday' }).expect(200);
+    await me.delete(seatPath).expect(200);
+    await me.delete(base).expect(200);
+    await me.post(`${base}/restore`).expect(200);
+
+    const { body } = await me.get('/api/changes').expect(200);
+    expect(body.hasMore).toBe(false);
+    expect(body.changes[0]).toMatchObject({
+      actorName: 'Admin',
+      game: { title: 'Sunday', isDeleted: false },
+    });
+    expect((await summaries()).reverse()).toEqual([
+      'Started the night',
+      'Seated Ravi with ₹1,50,000',
+      'Added a ₹500 buy-in for Ravi',
+      'Removed a ₹500 buy-in from Ravi',
+      'Made Ravi the banker',
+      'Added ₹600 travel (Cab) paid by Ravi, covered by Ravi',
+      'Changed ₹600 travel (Cab) paid by Ravi, covered by Ravi to ₹650.50 travel (Cab) paid by Ravi, covered by Ravi',
+      'Removed ₹650.50 travel (Cab) paid by Ravi, covered by Ravi',
+      'Cashed Ravi out for ₹900',
+      "Undid Ravi's ₹900 cash-out",
+      'Cashed Ravi out for ₹0',
+      'Ended the night',
+      'Reopened the night',
+      "Edited the night's details",
+      'Took Ravi off the night, with ₹1,50,000 bought in and ₹0 cashed out',
+      'Deleted the night',
+      'Brought the night back',
+    ]);
+  });
+
+  it('covers the roster without repeating passwords or numbers', async () => {
+    const me = as(adminToken);
+    await me
+      .patch(`/api/players/${ravi.id}`, { displayName: 'Ravi K', role: 'ADMIN', phone: '98765 43210' })
+      .expect(200);
+    await me.post(`/api/players/${meera.id}/reset-password`, { newPassword: 'secret-123' }).expect(200);
+    const arjun = await me.post('/api/players', { username: 'arjun', displayName: 'Arjun' }).expect(201);
+    await me.delete(`/api/players/${arjun.body.player.id}`).expect(200);
+
+    const seen = await summaries();
+    expect([...seen].sort()).toEqual([
+      'Added Arjun to the roster',
+      "Changed Ravi K's mobile number",
+      'Deleted Arjun, who had never played',
+      'Made Ravi K an admin',
+      'Renamed Ravi to Ravi K',
+      "Reset Meera's password",
+    ]);
+  });
+
+  it('writes nothing down for a change that was refused', async () => {
+    const me = as(adminToken);
+    const game = (await me.post('/api/games', { playedOn: new Date().toISOString() })).body.game;
+    await me.post(`/api/games/${game.id}/end`).expect(400);
+    await me.post(`/api/games/${game.id}/players`, { userId: 'nobody' }).expect(400);
+    expect(await summaries()).toEqual(['Started the night']);
+  });
+
+  it('is handed over a page at a time, and only to admins', async () => {
+    await prisma.change.createMany({
+      data: Array.from({ length: 60 }, (_, index) => ({
+        actorName: 'Admin',
+        summary: `Change ${index}`,
+        at: new Date(Date.UTC(2026, 0, 1, 0, index)),
+      })),
+    });
+    const first = (await as(adminToken).get('/api/changes').expect(200)).body;
+    expect(first.changes).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+    const rest = await summaries(`?after=${first.changes[49].id}`);
+    expect(rest).toHaveLength(10);
+    expect(rest[0]).toBe('Change 9');
+
+    await as(playerToken).get('/api/changes').expect(403);
+    await as(playerToken).get('/api/games/deleted').expect(403);
+    await request(app).get('/api/changes').expect(401);
   });
 });
 
@@ -639,6 +802,9 @@ describe('only an admin can change a game', () => {
       ['post', `/api/games/${gameId}/expenses`, { type: 'DINNER', amount: rs(100), paidById: ravi.id }],
       ['patch', `/api/games/${gameId}/expenses/anything`, { amount: rs(100) }],
       ['delete', `/api/games/${gameId}/expenses/anything`],
+      ['post', `/api/games/${gameId}/end`],
+      ['post', `/api/games/${gameId}/reopen`],
+      ['post', `/api/games/${gameId}/restore`],
     ];
 
     for (const [method, path, body] of attempts) {
@@ -862,6 +1028,32 @@ describe('history and stats', () => {
         rebuys: 0,
       });
       expect(players[1]).toMatchObject({ displayName: 'Ravi', rebuys: 1, dinnersCarried: 0 });
+    });
+
+    it('say how everyone did each night, and who is on a run', async () => {
+      // Ravi won then lost; Meera lost then won. Meera sits the next one out,
+      // which does not break her run, and wins the one after.
+      await playNight('2026-02-07T19:00:00.000Z', [
+        { userId: ravi.id, buyIn: rs(1000), cashOut: rs(1100) },
+        { userId: admin.id, buyIn: rs(1000), cashOut: rs(900) },
+      ]);
+      await playNight('2026-02-14T19:00:00.000Z', [
+        { userId: ravi.id, buyIn: rs(1000), cashOut: rs(700) },
+        { userId: meera.id, buyIn: rs(1000), cashOut: rs(1300) },
+      ]);
+
+      const { players, nights } = await load();
+      const streaks = Object.fromEntries(
+        players.map((p: { displayName: string; currentStreak: number; longestStreak: number }) => [
+          p.displayName,
+          [p.currentStreak, p.longestStreak],
+        ]),
+      );
+      expect(streaks).toEqual({ Ravi: [0, 1], Meera: [2, 2], Admin: [0, 0] });
+      expect(nights[0].results).toEqual([
+        { userId: ravi.id, net: rs(-300), isWinner: false },
+        { userId: meera.id, net: rs(300), isWinner: true },
+      ]);
     });
 
     it('keep players who have since left, and cope with an empty stretch', async () => {

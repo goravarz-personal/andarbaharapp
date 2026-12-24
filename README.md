@@ -96,14 +96,17 @@ own history: nights played, win rate, lifetime net, best and worst nights.
 
 **Admin.** One account with full control: opens games and runs the table, adds
 players, renames anyone, promotes other admins, resets passwords, and deletes
-anything that was entered wrong. Everyone else reads the ledger and changes
+anything that was entered wrong. A deleted night can be brought back, and a
+change log says which admin changed what and when. Everyone else reads the ledger and changes
 nothing in it.
 
 **Group stats.** Everyone gets a page of the whole group's numbers, for all
 time, this year, or the last 90 or 30 days: chips bought, the average and
 biggest pot, what dinner and everything else cost, and any night that does not
 add up. Below that it goes player by player — bought in, cashed out, costs,
-rebuys, dinners paid — or night by night. Only finished nights count.
+rebuys, dinners paid — or night by night. *Trends* charts each player's running
+total, ranks every month on its own, and keeps track of winning streaks. Only
+finished nights count.
 
 ## Getting it online
 
@@ -228,7 +231,8 @@ costs back, negated. That is the books being right, not wrong.
 | Open games, seat players, record buy-ins and cash-outs | no | yes |
 | Add and remove what the night cost | no | yes |
 | Rename anyone, reset passwords, change roles | no | yes |
-| Delete games and players | no | yes |
+| Delete games and players, bring a deleted game back | no | yes |
+| See the change log | no | yes |
 
 A few rules are deliberate rather than incidental:
 
@@ -236,7 +240,7 @@ A few rules are deliberate rather than incidental:
   numbers rather than taken from whatever the app sends. However many people
   bought food, it is one bill on one player.
 - **Only an admin can change a game** — every route that writes to one is
-  behind that check, and a test walks all thirteen of them to prove it.
+  behind that check, and a test walks all sixteen of them to prove it.
 - **Cashing out happens once.** A second attempt is refused, as is a buy-in
   after somebody has cashed out; undo the cash-out first.
 - **Winning is not something anyone ticks.** Finish ahead once the costs come
@@ -250,6 +254,10 @@ A few rules are deliberate rather than incidental:
   rather than a prompt.
 - **The last active admin cannot be demoted or deactivated**, so the group
   cannot lock itself out.
+- **Deleting a game only marks it.** It drops out of every list and every number,
+  and an admin can bring it back exactly as it was.
+- **Every admin change to a game or the roster is written down**, in the same
+  transaction as the change itself.
 - **Deleting a player who has played deactivates them instead**, so past games
   stay intact.
 - **Changing a password, resetting one, or deactivating an account retires the
@@ -261,7 +269,7 @@ A few rules are deliberate rather than incidental:
 ## Development
 
 ```bash
-npm test           # 82 tests: the night's arithmetic and the API end to end
+npm test           # 88 tests: the night's arithmetic and the API end to end
 npm run typecheck  # both halves
 npm run server     # API with reload on save
 npm run mobile     # Expo dev server
@@ -294,6 +302,9 @@ All routes live under `/api` and need `Authorization: Bearer <token>` except
 | `POST` | `/players/:id/reset-password` | Admin |
 | `GET` `POST` | `/games` | List · open a night (admin) |
 | `GET` `PATCH` `DELETE` | `/games/:id` | One game |
+| `GET` | `/games/deleted` | Nights that can be brought back (admin) |
+| `POST` | `/games/:id/restore` | Bring one back (admin) |
+| `GET` | `/changes` | Who changed what, `?after=` for the next page (admin) |
 | `POST` | `/games/:id/end` | Call it a night (admin) |
 | `POST` | `/games/:id/reopen` | Open it back up (admin) |
 | `POST` | `/games/:id/players` | Seat someone, existing or new (admin) |

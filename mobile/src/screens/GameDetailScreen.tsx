@@ -68,7 +68,8 @@ export function GameDetailScreen() {
     if (!game) return;
     confirm({
       title: 'Delete this game?',
-      message: 'The players and costs recorded for this night go with it. This cannot be undone.',
+      message:
+        'It comes off everyone\'s record. You can bring it back later from Games, then Change log and deleted nights.',
       cancelLabel: 'Keep it',
       confirmLabel: 'Delete',
       destructive: true,
@@ -131,13 +132,25 @@ export function GameDetailScreen() {
     });
   }
 
-  async function removeExpense(expenseId: string) {
+  function confirmRemoveExpense(expense: Game['expenses'][number]) {
     if (!game) return;
-    try {
-      setData(await api.deleteExpense(game.id, expenseId));
-    } catch (caught) {
-      notify('Could not remove', caught instanceof Error ? caught.message : 'Please try again.');
-    }
+    const what = EXPENSE_TYPE_LABELS[expense.type] ?? 'Cost';
+    confirm({
+      title: 'Remove this cost?',
+      message:
+        `${what}${expense.label ? ` (${expense.label})` : ''}, ${formatMoney(expense.amount)}` +
+        `${expense.paidBy ? `, paid by ${expense.paidBy.displayName}` : ''}.`,
+      cancelLabel: 'Keep it',
+      confirmLabel: 'Remove',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          setData(await api.deleteExpense(game.id, expense.id));
+        } catch (caught) {
+          notify('Could not remove', caught instanceof Error ? caught.message : 'Please try again.');
+        }
+      },
+    });
   }
 
   if (loading && !game) return <LoadingView />;
@@ -394,7 +407,7 @@ export function GameDetailScreen() {
               <Text style={styles.expenseAmount}>{formatMoney(expense.amount)}</Text>
               {canEdit ? (
                 <Pressable
-                  onPress={() => removeExpense(expense.id)}
+                  onPress={() => confirmRemoveExpense(expense)}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Remove this cost"

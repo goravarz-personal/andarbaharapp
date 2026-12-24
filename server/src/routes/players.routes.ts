@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../lib/errors';
 import { generateTempPassword, hashPassword } from '../lib/password';
@@ -6,12 +7,37 @@ import { requireAdmin, requireAuth, currentUser } from '../middleware/auth';
 import { asyncHandler, validateBody } from '../middleware/validate';
 import { sensitiveLimiter } from '../middleware/rateLimit';
 import { createPlayerSchema, resetPasswordSchema, updatePlayerSchema } from '../types/schemas';
+import { logChange } from '../services/change.service';
 import { emptyToNull, pickAvatarColor, serializeUser } from '../services/user.service';
 import { getPlayerHistory, getLeaderboard, summarise } from '../services/stats.service';
 
 export const playersRouter = Router();
 
 playersRouter.use(requireAuth);
+
+/**
+ * What an edit actually changed, one line each. Contact details are named but
+ * not quoted: the log is about who did what, not a second copy of the roster.
+ */
+function describePlayerChanges(before: User, after: User): string[] {
+  const lines: string[] = [];
+  if (before.displayName !== after.displayName) {
+    lines.push(`Renamed ${before.displayName} to ${after.displayName}`);
+  }
+  if (before.role !== after.role) {
+    lines.push(
+      after.role === 'ADMIN'
+        ? `Made ${after.displayName} an admin`
+        : `Removed ${after.displayName}'s admin access`,
+    );
+  }
+  if (before.isActive !== after.isActive) {
+    lines.push(`${after.isActive ? 'Reactivated' : 'Deactivated'} ${after.displayName}`);
+  }
+  if (before.phone !== after.phone) lines.push(`Changed ${after.displayName}'s mobile number`);
+  if (before.email !== after.email) lines.push(`Changed ${after.displayName}'s email`);
+  return lines;
+}
 
 /** Everyone can see the roster - that's the point of the shared ledger. */
 playersRouter.get(
@@ -82,17 +108,26 @@ playersRouter.post(
     const tempPassword = body.password ? null : generateTempPassword();
     const password = body.password ?? tempPassword ?? generateTempPassword();
 
-    const user = await prisma.user.create({
-      data: {
-        username,
-        displayName: body.displayName,
-        email: emptyToNull(body.email) ?? null,
-        phone: emptyToNull(body.phone) ?? null,
-        passwordHash: await hashPassword(password),
-        role: body.role ?? 'PLAYER',
-        mustChangePassword: tempPassword !== null,
-        avatarColor: body.avatarColor ?? pickAvatarColor(username),
-      },
+    const passwordHash = await hashPassword(password);
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          username,
+          displayName: body.displayName,
+          email: emptyToNull(body.email) ?? null,
+          phone: emptyToNull(body.phone) ?? null,
+          passwordHash,
+          role: body.role ?? 'PLAYER',
+          mustChangePassword: tempPassword !== null,
+          avatarColor: body.avatarColor ?? pickAvatarColor(username),
+        },
+      });
+      await logChange(
+        tx,
+        currentUser(req),
+        `Added ${created.displayName} to the roster${created.role === 'ADMIN' ? ' as an admin' : ''}`,
+      );
+      return created;
     });
 
     res.status(201).json({ player: serializeUser(user), temporaryPassword: tempPassword });
@@ -130,18 +165,24 @@ playersRouter.patch(
       if (admins <= 1) throw ApiError.badRequest('There has to be at least one active admin.');
     }
 
-    const user = await prisma.user.update({
-      where: { id },
-      data: {
-        displayName: body.displayName,
-        email: emptyToNull(body.email),
-        phone: emptyToNull(body.phone),
-        role: body.role,
-        isActive: body.isActive,
-        avatarColor: body.avatarColor,
-        // Deactivating someone should kick their app out immediately.
-        ...(body.isActive === false ? { tokenVersion: { increment: 1 } } : {}),
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          displayName: body.displayName,
+          email: emptyToNull(body.email),
+          phone: emptyToNull(body.phone),
+          role: body.role,
+          isActive: body.isActive,
+          avatarColor: body.avatarColor,
+          // Deactivating someone should kick their app out immediately.
+          ...(body.isActive === false ? { tokenVersion: { increment: 1 } } : {}),
+        },
+      });
+      for (const summary of describePlayerChanges(target, updated)) {
+        await logChange(tx, me, summary);
+      }
+      return updated;
     });
     res.json({ player: serializeUser(user) });
   }),
@@ -161,13 +202,18 @@ playersRouter.post(
     if (!target) throw ApiError.notFound('No such player.');
 
     const newPassword = body.newPassword ?? generateTempPassword();
-    const user = await prisma.user.update({
-      where: { id },
-      data: {
-        passwordHash: await hashPassword(newPassword),
-        mustChangePassword: !body.newPassword,
-        tokenVersion: { increment: 1 },
-      },
+    const passwordHash = await hashPassword(newPassword);
+    const user = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          passwordHash,
+          mustChangePassword: !body.newPassword,
+          tokenVersion: { increment: 1 },
+        },
+      });
+      await logChange(tx, currentUser(req), `Reset ${updated.displayName}'s password`);
+      return updated;
     });
 
     res.json({ player: serializeUser(user), password: newPassword });
@@ -193,9 +239,13 @@ playersRouter.delete(
     if (!target) throw ApiError.notFound('No such player.');
 
     if (target._count.gameEntries > 0) {
-      const user = await prisma.user.update({
-        where: { id },
-        data: { isActive: false, tokenVersion: { increment: 1 } },
+      const user = await prisma.$transaction(async (tx) => {
+        const updated = await tx.user.update({
+          where: { id },
+          data: { isActive: false, tokenVersion: { increment: 1 } },
+        });
+        await logChange(tx, me, `Deactivated ${updated.displayName}`);
+        return updated;
       });
       res.json({
         player: serializeUser(user),
@@ -205,7 +255,10 @@ playersRouter.delete(
       return;
     }
 
-    await prisma.user.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      await tx.user.delete({ where: { id } });
+      await logChange(tx, me, `Deleted ${target.displayName}, who had never played`);
+    });
     res.json({ deleted: true });
   }),
 );

@@ -215,9 +215,8 @@ You should see `{"ok":true,...}`. If you see an error instead, go to the Render
 dashboard, open `aadarbahar-api`, and read the **Logs** tab — the message there
 usually says exactly what is missing.
 
-**The app loads, but signing in says it cannot reach the server.**
-The app has the API's address compiled into it, and that address is wrong.
-Read the error carefully - it names the address the app actually tried. On the
+**The app loads, but signing in never reaches the server.**
+The app has the API's address compiled into it, and that address is wrong. On the
 Render dashboard open `aadarbahar-app` → **Environment** and check
 `EXPO_PUBLIC_API_URL` holds the API's **full public URL**, including
 `https://` and `.onrender.com`:

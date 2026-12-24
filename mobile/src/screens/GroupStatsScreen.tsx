@@ -15,6 +15,7 @@ import {
   SegmentedControl,
   StatTile,
 } from '../components';
+import { StatsTrends } from '../components/StatsTrends';
 import { useApiQuery } from '../state/useApiQuery';
 import { formatMoney } from '../utils/money';
 import { formatDate, plural } from '../utils/date';
@@ -23,7 +24,7 @@ import type { RootStackParamList } from '../navigation/types';
 import type { GroupPlayerStats, GroupStats } from '../api/types';
 
 type Period = 'ALL' | 'YEAR' | 'D90' | 'D30';
-type Breakdown = 'PLAYERS' | 'NIGHTS';
+type Breakdown = 'PLAYERS' | 'NIGHTS' | 'TRENDS';
 type Sort = 'NET' | 'BUYIN' | 'REBUYS';
 
 /** Where a period starts, in the time of whoever is looking. */
@@ -133,13 +134,16 @@ export function GroupStatsScreen() {
               value={view}
               onChange={setView}
               options={[
-                { value: 'PLAYERS', label: 'Player by player' },
-                { value: 'NIGHTS', label: 'Night by night' },
+                { value: 'PLAYERS', label: 'Players' },
+                { value: 'NIGHTS', label: 'Nights' },
+                { value: 'TRENDS', label: 'Trends' },
               ]}
             />
           </View>
 
-          {view === 'PLAYERS' ? (
+          {view === 'TRENDS' ? (
+            <StatsTrends stats={data} from={startOf(period)} />
+          ) : view === 'PLAYERS' ? (
             <>
               <SectionHeader title="Sort by" />
               <SegmentedControl<Sort>

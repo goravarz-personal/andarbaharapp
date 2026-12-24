@@ -8,6 +8,7 @@ export const app: Express = createApp();
 
 /** Wipes every table. Order matters - children before parents. */
 export async function resetDb(): Promise<void> {
+  await prisma.change.deleteMany();
   await prisma.expenseShare.deleteMany();
   await prisma.expense.deleteMany();
   await prisma.gamePlayer.deleteMany();
