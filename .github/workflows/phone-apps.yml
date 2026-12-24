@@ -113,6 +113,7 @@ jobs:
     timeout-minutes: 90
     env:
       EXPO_PUBLIC_API_URL: http://localhost:4000
+      DATABASE_URL: postgresql://aadar@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -120,6 +121,22 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci --legacy-peer-deps
+      - name: Start a server with demo data
+        timeout-minutes: 10
+        run: |
+          # Homebrew compiles Postgres from scratch on these machines.
+          npm install --no-save --prefix "$RUNNER_TEMP/pg" "@embedded-postgres/darwin-$(node -p process.arch)@16.16.0-beta.19"
+          PG=$(echo "$RUNNER_TEMP"/pg/node_modules/@embedded-postgres/*/native/bin)
+          "$PG/initdb" -D "$RUNNER_TEMP/pgdata" -U aadar -A trust
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l postgres.log -w start
+          npm run db:setup
+          npm run build
+          nohup npm run start --workspace server > server.log 2>&1 &
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:4000/api/health
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - run: npx expo prebuild --platform ios --no-install
         working-directory: mobile
       - run: pod install
@@ -133,22 +150,6 @@ jobs:
             -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS="$(uname -m)" > xcodebuild.log 2>&1 \
             || { grep -E "error:|\*\* BUILD" xcodebuild.log | head -40; tail -40 xcodebuild.log; exit 1; }
         working-directory: mobile/ios
-      - name: Start a server with demo data
-        run: |
-          brew install postgresql@16
-          PG="$(brew --prefix postgresql@16)/bin"
-          brew services start postgresql@16
-          until "$PG/pg_isready"; do sleep 1; done
-          "$PG/psql" postgres -c "create role aadar login superuser password 'aadar'"
-          "$PG/createdb" -O aadar aadarbahar
-          npm run db:setup
-          npm run build
-          nohup npm run start --workspace server > server.log 2>&1 &
-          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:4000/api/health
-      - name: Install Maestro
-        run: |
-          curl -fsSL https://get.maestro.mobile.dev | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Sign in on an iPhone simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
