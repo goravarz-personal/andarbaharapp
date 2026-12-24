@@ -1,7 +1,6 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useContext, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { HeaderHeightContext } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '../theme';
 
@@ -33,6 +33,9 @@ export function Screen({
   footer?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  // Measured rather than assumed: it differs by phone, and there is none at all
+  // on the sign-in screen.
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   // The footer floats over the scroll view, so the content has to be padded by
   // however tall the footer turns out to be or the last row hides behind it.
   const [footerHeight, setFooterHeight] = useState(0);
@@ -60,8 +63,10 @@ export function Screen({
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+      // Needed on Android too: the app draws edge to edge there, so the window
+      // no longer shrinks to make room for the keyboard.
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
     >
       {body}
       {footer ? (

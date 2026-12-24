@@ -125,8 +125,8 @@ offers to add itself to the home screen — one tap on Android, Share → *Add t
 Home Screen* on an iPhone. After that it runs full screen with its own icon,
 like any other app, and updates itself whenever you deploy.
 
-Proper store builds are possible later (`npx eas build`); see the end of
-DEPLOYMENT.md for what that costs and what Apple asks about.
+The same code also builds as real iPhone and Android apps. See the end of
+DEPLOYMENT.md for how, what it costs and what the stores ask about.
 
 ## Running it on your own machine
 

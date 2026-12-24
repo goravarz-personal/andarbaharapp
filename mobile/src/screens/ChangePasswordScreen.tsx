@@ -7,14 +7,12 @@ import { useAuth } from '../state/AuthContext';
 import { ApiError } from '../api/client';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
-import { useLeaveGate } from '../navigation/useLeaveGate';
 
 export function ChangePasswordScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'ChangePassword'>>();
   const navigation = useNavigation();
-  const { api, user, applyNewToken, signOut } = useAuth();
+  const { api, applyNewToken, signOut } = useAuth();
   const forced = route.params?.forced ?? false;
-  useLeaveGate(forced, user?.mustChangePassword ?? false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -33,6 +31,7 @@ export function ChangePasswordScreen() {
       // The server retires old tokens on a password change, so take the new one.
       await applyNewToken(response.token, response.user);
       if (!forced) navigation.goBack();
+      // When it was forced, RootNavigator moves them on.
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Could not change your password.');
     } finally {
@@ -74,6 +73,7 @@ export function ChangePasswordScreen() {
           onChangeText={setConfirmPassword}
           secureTextEntry
           autoCapitalize="none"
+          returnKeyType="go"
           onSubmitEditing={submit}
         />
 

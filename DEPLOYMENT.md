@@ -285,19 +285,49 @@ the built `mobile/dist` folder anywhere static.
 
 ---
 
-## Real App Store and Play Store apps
+## Real iPhone and Android apps
 
-The home-screen install covers most of what an app store gives you, for
-nothing. If you want the real thing later, the project is a standard Expo app,
-so `npx eas build --platform ios` and `--platform android` are all that stands
-between you and store builds.
+The home-screen install covers most of what a native app gives you, for
+nothing. The same code also builds as real native apps.
 
-Two things to know before you spend the money:
+Every pull request that touches `mobile/` runs the **Phone apps** workflow. It
+builds the Android app, opens it on an emulator against a throwaway server with
+demo data, and signs in. The copy that points at your real server is attached to
+the run as `AndarBahar-android`. Start the workflow by hand from GitHub's Actions
+tab to check the iPhone app the same way, on a simulator.
 
-- Apple charges **$99/year**, Google **$25 once**.
-- Apple reviews apps that involve card games and real money carefully. This is
-  a private ledger and not gambling, but expect questions, and be ready to
-  explain that no wagering or payment happens in the app.
+That Android file is signed with the public test key every React Native project
+shares. It is fine for trying the app on your own phone. Use a build from
+Expo's service, below, for the one you give to everybody, because a phone will
+only update an app from a file signed with the same key.
 
-Set `EXPO_PUBLIC_API_URL` to your hosted API before building, or the app will
-look for a server on the local network and find nothing.
+### Builds to hand out
+
+These use [Expo's build service](https://expo.dev/pricing), which has a free
+plan and keeps the signing keys for you. From the `mobile` folder:
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init
+npx eas-cli@latest build --profile preview --platform android     # an APK and a link to send
+npx eas-cli@latest build --profile production --platform ios --auto-submit   # to TestFlight
+```
+
+`eas init` adds a project id to `app.json`; commit it. The server address is set
+in `eas.json`, so change it there if the API moves.
+
+- **iPhone** needs the Apple Developer Program, $99 a year. There is no free way
+  to put an app on other people's iPhones. TestFlight builds expire after 90
+  days, so upload a fresh one before then.
+- **Android** needs nothing to send an APK around. A Play Store account is $25
+  once, and a new personal account has to run a test with 12 people for 14 days
+  before it can publish.
+
+### Before a public store listing
+
+- Both stores restrict gambling apps. This is a private ledger: nobody bets,
+  pays or gets paid in it. The review notes should say so, and it could still
+  be refused.
+- Both want a privacy policy at a public address, since the app keeps names and
+  phone numbers.
+- Reviewers need a demo sign-in, and the server awake when they use it.

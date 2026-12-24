@@ -1,0 +1,45 @@
+# Opens the real app, signs in as a demo player and looks around. Run by
+# .github/workflows/phone-apps.yml on an emulator and a simulator.
+appId: com.andarbahar.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 120000
+- takeScreenshot: 1-sign-in
+- tapOn: 'ravi'
+- inputText: 'ravi'
+- tapOn: '••••••••'
+- inputText: 'andar123'
+- takeScreenshot: 2-keyboard-open
+# Tapped with the keyboard still up, so this fails if the button is behind it.
+- tapOn: 'Sign in'
+- runFlow:
+    file: steps/wait-past-save-password.yaml
+    env:
+      NEXT: 'What is your mobile number\?'
+- takeScreenshot: 3-mobile-number
+- inputText: '9876543210'
+- tapOn: 'Save my number'
+- extendedWaitUntil:
+    visible: 'Recent games'
+    timeout: 120000
+- takeScreenshot: 4-home
+- tapOn: 'Games.*'
+# iPhones read a whole card out as one piece of text, starting with the name.
+- assertVisible: 'Saturday-Regular.*'
+- takeScreenshot: 5-games
+- tapOn: 'Saturday-Regular.*'
+- extendedWaitUntil:
+    visible: 'Chips bought'
+    timeout: 120000
+- takeScreenshot: 6-night
+# Closing and reopening must not ask for the password again.
+- stopApp
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Recent games'
+    timeout: 120000

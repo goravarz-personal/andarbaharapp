@@ -1,0 +1,177 @@
+name: Phone apps
+
+on:
+  pull_request:
+    paths: ['mobile/**', 'package-lock.json', '.github/workflows/phone-apps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  # The throwaway server the test builds talk to. Demo data only.
+  DATABASE_URL: postgresql://aadar:aadar@127.0.0.1:5432/aadarbahar
+  SEED_DEMO_DATA: 'true'
+
+jobs:
+  # The Android app people can install, pointed at the live server.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: https://aadarbahar-api.onrender.com
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci --legacy-peer-deps
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: mobile
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: mobile/android
+      - run: mv mobile/android/app/build/outputs/apk/release/app-release.apk AndarBahar.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AndarBahar-android
+          path: AndarBahar.apk
+          if-no-files-found: error
+
+  android-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: aadar, POSTGRES_PASSWORD: aadar, POSTGRES_DB: aadarbahar }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U aadar" --health-interval 5s --health-retries 10
+    env:
+      # How an emulator reaches the machine it runs on.
+      EXPO_PUBLIC_API_URL: http://10.0.2.2:4000
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci --legacy-peer-deps
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: mobile
+      # Release builds refuse plain http, which is all the throwaway server
+      # has. Only this copy of the app is loosened.
+      - run: |
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' app/src/main/AndroidManifest.xml
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+        working-directory: mobile/android
+      - name: Start a server with demo data
+        run: |
+          npm run db:setup
+          npm run build
+          nohup npm run start --workspace server > server.log 2>&1 &
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:4000/api/health
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          # A slow emulator can put up "Pixel Launcher isn't responding" over the
+          # app, so system error pop-ups are off. A crash still fails the checks.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install mobile/android/app/build/outputs/apk/release/app-release.apk
+            maestro test mobile/.maestro --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: |
+            phone-test
+            server.log
+
+  # Only when started by hand, from the Actions tab: the group uses the Android
+  # app and the web app for now, and GitHub often has no Mac free.
+  ios-test:
+    if: github.event_name == 'workflow_dispatch'
+    # Expo 57 needs Xcode 26.4 or later, so macOS 26. If GitHub has no machine
+    # free it cancels this job after 15 minutes: run it again later. The Intel
+    # ones (macos-26-intel) are easier to get but too slow for the sign-in.
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:4000
+      DATABASE_URL: postgresql://aadar@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci --legacy-peer-deps
+      - name: Start a server with demo data
+        timeout-minutes: 10
+        run: |
+          # Homebrew compiles Postgres from scratch on these machines.
+          npm install --no-save --prefix "$RUNNER_TEMP/pg" "@embedded-postgres/darwin-$(node -p process.arch)@16.16.0-beta.19"
+          PG=$(echo "$RUNNER_TEMP"/pg/node_modules/@embedded-postgres/*/native/bin)
+          "$PG/initdb" -D "$RUNNER_TEMP/pgdata" -U aadar -A trust
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l postgres.log -w start
+          npm run db:setup
+          npm run build
+          nohup npm run start --workspace server > server.log 2>&1 &
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:4000/api/health
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: npx expo prebuild --platform ios --no-install
+        working-directory: mobile
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace AndarBahar.xcworkspace -scheme AndarBahar \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS="$(uname -m)" > xcodebuild.log 2>&1 \
+            || { grep -E "error:|\*\* BUILD" xcodebuild.log | head -40; tail -40 xcodebuild.log; exit 1; }
+        working-directory: mobile/ios
+      - name: Sign in on an iPhone simulator
+        env:
+          # These machines are slow; the default is two minutes.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '900000'
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl install "$UDID" mobile/ios/build/Build/Products/Release-iphonesimulator/AndarBahar.app
+          mkdir -p phone-test
+          xcrun simctl launch "$UDID" com.andarbahar.app
+          sleep 60
+          xcrun simctl io "$UDID" screenshot phone-test/launch.png
+          maestro --device "$UDID" test mobile/.maestro --test-output-dir phone-test
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screens
+          path: |
+            phone-test
+            server.log
