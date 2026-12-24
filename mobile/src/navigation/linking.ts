@@ -27,6 +27,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       PlayerDetail: 'players/:playerId',
       AddPlayer: 'players/new',
       ManageRoster: 'roster',
+      AdminStats: 'stats',
       ChangePassword: 'password',
       AddPhone: 'phone',
       ShareNight: 'games/:gameId/share',

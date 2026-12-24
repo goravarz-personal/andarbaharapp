@@ -158,6 +158,14 @@ export function ProfileScreen() {
         />
         {isAdmin ? (
           <Row
+            title="Group stats"
+            subtitle="Every player and every night, admins only"
+            left={<Ionicons name="stats-chart-outline" size={18} color={colors.feltSoft} />}
+            onPress={() => navigation.navigate('AdminStats')}
+          />
+        ) : null}
+        {isAdmin ? (
+          <Row
             title="Manage the roster"
             subtitle="Roles, passwords, who is still playing"
             left={<Ionicons name="shield-checkmark-outline" size={18} color={colors.feltSoft} />}

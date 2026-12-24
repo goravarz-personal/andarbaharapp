@@ -1,4 +1,5 @@
 import type {
+  AdminStats,
   Dashboard,
   ExpenseInput,
   Game,
@@ -117,6 +118,11 @@ export class ApiClient {
 
   dashboard() {
     return this.request<Dashboard>('/dashboard');
+  }
+
+  /** Admins only - the server refuses everyone else. */
+  adminStats(from?: string) {
+    return this.request<AdminStats>(`/stats${from ? `?from=${encodeURIComponent(from)}` : ''}`);
   }
 
   // --- players ------------------------------------------------------------

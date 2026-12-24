@@ -786,4 +786,93 @@ describe('history and stats', () => {
     expect(all.body.games).toHaveLength(2);
     expect(forArjun.body.games).toHaveLength(0);
   });
+
+  describe('the admin stats', () => {
+    const load = async (query = '') =>
+      (await request(app).get(`/api/stats${query}`).set(auth(adminToken)).expect(200)).body;
+
+    it('are for admins only', async () => {
+      const refused = await request(app).get('/api/stats').set(auth(playerToken)).expect(403);
+      expect(refused.body.players).toBeUndefined();
+      await request(app).get('/api/stats').expect(401);
+    });
+
+    it('add up the finished nights, and only count the rest as in play', async () => {
+      const created = await request(app)
+        .post('/api/games')
+        .set(auth(adminToken))
+        .send({ playedOn: '2026-02-01T19:00:00.000Z' })
+        .expect(201);
+      await request(app)
+        .post(`/api/games/${created.body.game.id}/players`)
+        .set(auth(adminToken))
+        .send({ userId: ravi.id, buyIn: rs(5000) })
+        .expect(201);
+
+      const { overview, players, nights } = await load();
+      expect(overview).toMatchObject({
+        nights: 2,
+        nightsInPlay: 1,
+        players: 2,
+        totalBuyIn: rs(4000),
+        averagePot: rs(2000),
+        biggestPot: rs(2000),
+        averagePlayers: 2,
+        unbalancedNights: 0,
+      });
+      expect(players.map((p: { displayName: string }) => p.displayName)).toEqual(['Ravi', 'Meera']);
+      expect(players[0]).toMatchObject({ netProfit: rs(400), averageBuyIn: rs(1000), rebuys: 0 });
+      expect(nights[0].topWinner).toMatchObject({ displayName: 'Meera', tableNet: rs(200) });
+    });
+
+    it('count trips back to the banker, who carried dinner, and nights that do not add up', async () => {
+      const created = await request(app)
+        .post('/api/games')
+        .set(auth(adminToken))
+        .send({ playedOn: '2026-03-01T19:00:00.000Z' })
+        .expect(201);
+      const base = `/api/games/${created.body.game.id}`;
+      const seat = async (userId: string) => {
+        const seated = await request(app)
+          .post(`${base}/players`)
+          .set(auth(adminToken))
+          .send({ userId, buyIn: rs(1000) })
+          .expect(201);
+        return seated.body.game.players.find((p: { userId: string }) => p.userId === userId).id;
+      };
+      const post = (path: string, body: object) =>
+        request(app).post(`${base}${path}`).set(auth(adminToken)).send(body);
+
+      const raviSeat = await seat(ravi.id);
+      const meeraSeat = await seat(meera.id);
+      await post(`/players/${raviSeat}/buy-ins`, { amount: rs(500) }).expect(201);
+      await post('/expenses', { type: 'DINNER', amount: rs(300), paidById: ravi.id }).expect(201);
+      await post(`/players/${raviSeat}/cash-out`, { amount: rs(500) }).expect(200);
+      // 2500 went in, 2400 came back.
+      await post(`/players/${meeraSeat}/cash-out`, { amount: rs(1900) }).expect(200);
+
+      const { overview, players, nights } = await load('?from=2026-02-15T00:00:00.000Z');
+      expect(overview).toMatchObject({ nights: 1, rebuys: 1, dinner: rs(300), unbalancedNights: 1 });
+      expect(nights[0]).toMatchObject({ difference: rs(100), buyInCount: 3 });
+      expect(players[0]).toMatchObject({
+        displayName: 'Meera',
+        netProfit: rs(600),
+        totalExpenseShare: rs(300),
+        dinnersCarried: 1,
+        rebuys: 0,
+      });
+      expect(players[1]).toMatchObject({ displayName: 'Ravi', rebuys: 1, dinnersCarried: 0 });
+    });
+
+    it('keep players who have since left, and cope with an empty stretch', async () => {
+      await prisma.user.update({ where: { id: meera.id }, data: { isActive: false } });
+      expect((await load()).players).toHaveLength(2);
+
+      const empty = await load('?from=2030-01-01T00:00:00.000Z');
+      expect(empty.overview).toMatchObject({ nights: 0, averagePot: 0, biggestPot: 0 });
+      expect(empty.players).toEqual([]);
+
+      await request(app).get('/api/stats?from=soon').set(auth(adminToken)).expect(400);
+    });
+  });
 });

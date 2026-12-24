@@ -163,6 +163,15 @@ export function DashboardScreen() {
           style={styles.cta}
         />
       ) : null}
+      {isAdmin ? (
+        <Button
+          label="Group stats"
+          variant="secondary"
+          icon="stats-chart"
+          onPress={() => navigation.navigate('AdminStats')}
+          style={styles.stats}
+        />
+      ) : null}
 
       <Text style={styles.footprint}>
         {totals.games} games · {totals.players} players on the books
@@ -207,6 +216,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6, backgroundColor: colors.surfaceMuted },
 
   cta: { marginTop: spacing(5) },
+  stats: { marginTop: spacing(3) },
   footprint: {
     ...font.small,
     color: colors.inkFaint,

@@ -190,6 +190,49 @@ export interface Dashboard {
   recentGames: GameSummary[];
 }
 
+/** One player across every finished night in the period. Admins only. */
+export interface AdminPlayerStats extends PersonRef, PlayerStats {
+  /** Every trip to the banker, the first included. */
+  buyInCount: number;
+  /** Trips after the first one of the night. */
+  rebuys: number;
+  averageBuyIn: number;
+  totalExpenseShare: number;
+  dinnersCarried: number;
+}
+
+export interface AdminNightStats {
+  gameId: string;
+  playedOn: string;
+  title: string | null;
+  playerCount: number;
+  buyInCount: number;
+  buyIn: number;
+  cashOut: number;
+  expenses: number;
+  /** buyIn - cashOut. Anything but zero is a night that does not add up. */
+  difference: number;
+  topWinner: { userId: string; displayName: string; tableNet: number | null } | null;
+}
+
+export interface AdminStats {
+  overview: {
+    nights: number;
+    nightsInPlay: number;
+    players: number;
+    totalBuyIn: number;
+    averagePot: number;
+    biggestPot: number;
+    averagePlayers: number;
+    rebuys: number;
+    dinner: number;
+    otherExpenses: number;
+    unbalancedNights: number;
+  };
+  players: AdminPlayerStats[];
+  nights: AdminNightStats[];
+}
+
 export interface LeaderboardRow extends PersonRef {
   role: Role;
   stats: PlayerStats;

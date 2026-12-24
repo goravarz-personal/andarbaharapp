@@ -21,6 +21,8 @@ export type RootStackParamList = {
   Poll: undefined;
   ServerSettings: undefined;
   ManageRoster: undefined;
+  /** The whole group's numbers. Only registered for admins. */
+  AdminStats: undefined;
 };
 
 export type TabParamList = {
