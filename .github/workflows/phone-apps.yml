@@ -92,7 +92,10 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          # A slow emulator can put up "Pixel Launcher isn't responding" over the
+          # app, so system error pop-ups are off. A crash still fails the checks.
           script: |
+            adb shell settings put global hide_error_dialogs 1
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             maestro test mobile/.maestro/smoke.yaml --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
       - if: always()
