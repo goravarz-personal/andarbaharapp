@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authRouter } from './auth.routes';
 import { playersRouter } from './players.routes';
 import { gamesRouter } from './games.routes';
+import { changesRouter } from './changes.routes';
 import { requireAuth, currentUser } from '../middleware/auth';
 import { asyncHandler } from '../middleware/validate';
 import { getGroupStats, getDashboard } from '../services/stats.service';
@@ -39,3 +40,4 @@ apiRouter.get(
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/players', playersRouter);
 apiRouter.use('/games', gamesRouter);
+apiRouter.use('/changes', changesRouter);

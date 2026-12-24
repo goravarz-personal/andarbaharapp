@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +31,32 @@ export function DashboardScreen() {
     api.dashboard(),
   );
 
+  // Pulling down to refresh does nothing in a browser, which is how most of the
+  // group runs this, so there is a button for it as well.
+  const refetchRef = React.useRef(refetch);
+  refetchRef.current = refetch;
+  React.useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => refetchRef.current()}
+          disabled={refreshing}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh"
+          accessibilityState={{ busy: refreshing }}
+          style={({ pressed }) => [styles.refresh, pressed && styles.refreshPressed]}
+        >
+          {refreshing ? (
+            <ActivityIndicator size="small" color={colors.felt} />
+          ) : (
+            <Ionicons name="refresh" size={22} color={colors.felt} />
+          )}
+        </Pressable>
+      ),
+    });
+  }, [navigation, refreshing]);
+
   if (loading && !data) return <LoadingView label="Adding up the table…" />;
   if (error && !data) return <Screen><ErrorNotice message={error} onRetry={refetch} /></Screen>;
   if (!data) return null;
@@ -39,6 +65,12 @@ export function DashboardScreen() {
 
   return (
     <Screen onRefresh={refetch} refreshing={refreshing}>
+      {/* Old numbers stay on screen, but not as if they were new. */}
+      {error ? (
+        <View style={styles.stale}>
+          <ErrorNotice message={error} onRetry={refetch} />
+        </View>
+      ) : null}
       <View style={styles.greeting}>
         <View style={styles.greetingText}>
           <Text style={styles.hello}>Hello, {user?.displayName.split(' ')[0]}</Text>
@@ -179,6 +211,9 @@ export function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  refresh: { width: 44, height: 44, marginRight: spacing(2), alignItems: 'center', justifyContent: 'center' },
+  refreshPressed: { opacity: 0.5 },
+  stale: { marginBottom: spacing(4) },
   greeting: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing(5) },
   greetingText: { flex: 1 },
   hello: { ...font.title, color: colors.ink },

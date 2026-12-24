@@ -52,6 +52,7 @@ model User {
   createdGames  Game[]         @relation("GameCreatedBy")
   expensesPaid  Expense[]      @relation("ExpensePaidBy")
   expenseShares ExpenseShare[]
+  changes       Change[]
 
   @@index([role])
 }
@@ -68,6 +69,9 @@ model Game {
   /// what makes the night final, and nothing about it can change until it is
   /// reopened.
   endedAt     DateTime?
+  /// When an admin deleted it. The night drops out of every list and every
+  /// number, but nothing about it is thrown away, so it can be brought back.
+  deletedAt   DateTime?
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -75,6 +79,7 @@ model Game {
   createdBy User         @relation("GameCreatedBy", fields: [createdById], references: [id])
   players   GamePlayer[]
   expenses  Expense[]
+  changes   Change[]
 
   @@index([playedOn])
 }
@@ -150,4 +155,21 @@ model ExpenseShare {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([expenseId, userId])
+}
+
+/// One thing an admin changed, in words. Written alongside the change itself
+/// and never edited: names and amounts are as they were at the time.
+model Change {
+  id        String   @id @default(cuid())
+  at        DateTime @default(now())
+  /// Kept separately from actorId so the log survives the account.
+  actorName String
+  actorId   String?
+  summary   String
+  gameId    String?
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  game  Game? @relation(fields: [gameId], references: [id], onDelete: SetNull)
+
+  @@index([at])
 }

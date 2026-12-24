@@ -27,7 +27,10 @@ export const gameInclude = {
 export type GameWithRelations = Prisma.GameGetPayload<{ include: typeof gameInclude }>;
 
 export async function findGameOrThrow(gameId: string): Promise<GameWithRelations> {
-  const game = await prisma.game.findUnique({ where: { id: gameId }, include: gameInclude });
+  const game = await prisma.game.findUnique({
+    where: { id: gameId, deletedAt: null },
+    include: gameInclude,
+  });
   if (!game) throw ApiError.notFound('That game no longer exists.');
   return game;
 }
@@ -50,7 +53,7 @@ export function assertNotEnded(game: { endedAt: Date | null }): void {
 /** Loads a game and refuses if it has been ended. */
 export async function assertGameOpen(gameId: string): Promise<void> {
   const game = await prisma.game.findUnique({
-    where: { id: gameId },
+    where: { id: gameId, deletedAt: null },
     select: { id: true, endedAt: true },
   });
   if (!game) throw ApiError.notFound('That game no longer exists.');
@@ -185,14 +188,11 @@ export function serializeGameSummary(game: GameWithRelations) {
     complete: ledger.complete,
     endedAt: game.endedAt ? game.endedAt.toISOString() : null,
     playersStillIn: ledger.playersStillIn,
-    topWinner: topWinner
-      ? { userId: topWinner.userId, displayName: topWinner.displayName }
-      : null,
+    topWinner: topWinner ? { userId: topWinner.userId, displayName: topWinner.displayName } : null,
     players: ledger.lines.map((line) => ({
       userId: line.userId,
       displayName: line.displayName,
-      avatarColor:
-        game.players.find((p) => p.userId === line.userId)?.user.avatarColor ?? null,
+      avatarColor: game.players.find((p) => p.userId === line.userId)?.user.avatarColor ?? null,
       net: line.net,
       isPlaying: line.isPlaying,
     })),

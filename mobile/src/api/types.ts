@@ -199,6 +199,9 @@ export interface GroupPlayerStats extends PersonRef, PlayerStats {
   averageBuyIn: number;
   totalExpenseShare: number;
   dinnersCarried: number;
+  /** Wins in a row over the nights they played, up to the latest one. */
+  currentStreak: number;
+  longestStreak: number;
 }
 
 export interface GroupNightStats {
@@ -213,6 +216,7 @@ export interface GroupNightStats {
   /** buyIn - cashOut. Anything but zero is a night that does not add up. */
   difference: number;
   topWinner: { userId: string; displayName: string; tableNet: number | null } | null;
+  results: Array<{ userId: string; net: number; isWinner: boolean }>;
 }
 
 export interface GroupStats {
@@ -231,6 +235,29 @@ export interface GroupStats {
   };
   players: GroupPlayerStats[];
   nights: GroupNightStats[];
+}
+
+/** A night an admin deleted, which can still be brought back. */
+export interface DeletedGame {
+  id: string;
+  title: string | null;
+  playedOn: string;
+  deletedAt: string;
+  playerCount: number;
+}
+
+/** One line of the log of what admins have changed. */
+export interface Change {
+  id: string;
+  at: string;
+  actorName: string;
+  summary: string;
+  game: { id: string; title: string | null; playedOn: string; isDeleted: boolean } | null;
+}
+
+export interface ChangePage {
+  changes: Change[];
+  hasMore: boolean;
 }
 
 export interface LeaderboardRow extends PersonRef {

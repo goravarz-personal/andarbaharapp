@@ -1,4 +1,6 @@
 import type {
+  ChangePage,
+  DeletedGame,
   GroupStats,
   Dashboard,
   ExpenseInput,
@@ -11,6 +13,8 @@ import type {
   Role,
   SeatPlayerInput,
 } from './types';
+
+import { API_URL_IS_FIXED } from '../state/apiUrl';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -65,7 +69,10 @@ export class ApiClient {
     } catch {
       throw new ApiError(
         0,
-        `Could not reach the server at ${this.baseUrl}. Check it is running and that your phone is on the same network.`,
+        // Only somebody running their own server can do anything about its address.
+        API_URL_IS_FIXED
+          ? 'Could not reach the server. It may still be waking up, so check your internet and try again in a minute.'
+          : `Could not reach the server at ${this.baseUrl}. Check it is running and that your phone is on the same network.`,
         'network_error',
       );
     }
@@ -95,8 +102,8 @@ export class ApiClient {
     });
   }
 
-  me() {
-    return this.request<{ user: Player; stats: PlayerStats }>('/auth/me');
+  me(signal?: AbortSignal) {
+    return this.request<{ user: Player; stats: PlayerStats }>('/auth/me', { signal });
   }
 
   updateMe(body: { displayName?: string; email?: string; phone?: string }) {
@@ -213,6 +220,20 @@ export class ApiClient {
 
   deleteGame(id: string) {
     return this.request<{ deleted: boolean }>(`/games/${id}`, { method: 'DELETE' });
+  }
+
+  deletedGames() {
+    return this.request<{ games: DeletedGame[] }>('/games/deleted');
+  }
+
+  /** Brings a deleted night back, exactly as it was. */
+  restoreGame(id: string) {
+    return this.request<{ game: Game }>(`/games/${id}/restore`, { method: 'POST' });
+  }
+
+  /** Who changed what, a page at a time. `after` is the last one already shown. */
+  changes(after?: string) {
+    return this.request<ChangePage>(`/changes${after ? `?after=${encodeURIComponent(after)}` : ''}`);
   }
 
   /** Sit somebody down - an existing player, or one created on the spot. */

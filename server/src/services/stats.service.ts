@@ -1,7 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { sum } from '../lib/money';
-import { gameInclude, ledgerOf, serializeGameSummary, type GameWithRelations } from './game.service';
+import {
+  gameInclude,
+  ledgerOf,
+  serializeGameSummary,
+  type GameWithRelations,
+} from './game.service';
 import type { PlayerLedgerLine } from './ledger.service';
 
 export interface PlayerStats {
@@ -35,7 +40,10 @@ export interface PlayerHistoryRow {
 }
 
 /** One player's line from one night, or null if they have no result yet. */
-function historyRow(game: GameWithRelations, line: PlayerLedgerLine | undefined): PlayerHistoryRow | null {
+function historyRow(
+  game: GameWithRelations,
+  line: PlayerLedgerLine | undefined,
+): PlayerHistoryRow | null {
   if (!line || line.net === null || line.tableNet === null || line.cashOut === null) return null;
   return {
     gameId: game.id,
@@ -58,9 +66,12 @@ function historyRow(game: GameWithRelations, line: PlayerLedgerLine | undefined)
  * never cached, so correcting a buy-in weeks later fixes every number that
  * depends on it.
  */
-async function historyFor(userId: string, where: Prisma.GameWhereInput = {}): Promise<PlayerHistoryRow[]> {
+async function historyFor(
+  userId: string,
+  where: Prisma.GameWhereInput = {},
+): Promise<PlayerHistoryRow[]> {
   const games = await prisma.game.findMany({
-    where: { ...where, players: { some: { userId } } },
+    where: { ...where, deletedAt: null, players: { some: { userId } } },
     include: gameInclude,
     orderBy: { playedOn: 'desc' },
   });
@@ -107,6 +118,21 @@ export async function getPlayerStats(userId: string): Promise<PlayerStats> {
   return summarise(await getPlayerHistory(userId));
 }
 
+/**
+ * Wins in a row, counted over the nights somebody actually played: missing a
+ * night neither extends a streak nor ends it. Rows arrive newest first.
+ */
+export function winStreaks(rows: Array<{ isWinner: boolean }>) {
+  let longestStreak = 0;
+  let run = 0;
+  for (const row of rows) {
+    run = row.isWinner ? run + 1 : 0;
+    longestStreak = Math.max(longestStreak, run);
+  }
+  const lastLoss = rows.findIndex((row) => !row.isWinner);
+  return { currentStreak: lastLoss === -1 ? rows.length : lastLoss, longestStreak };
+}
+
 /** All players ranked by lifetime net, for the leaderboard screen. */
 export async function getLeaderboard() {
   const [users, games] = await Promise.all([
@@ -115,7 +141,11 @@ export async function getLeaderboard() {
       select: { id: true, username: true, displayName: true, avatarColor: true, role: true },
       orderBy: { displayName: 'asc' },
     }),
-    prisma.game.findMany({ include: gameInclude, orderBy: { playedOn: 'desc' } }),
+    prisma.game.findMany({
+      where: { deletedAt: null },
+      include: gameInclude,
+      orderBy: { playedOn: 'desc' },
+    }),
   ]);
 
   const ledgers = games
@@ -149,9 +179,14 @@ export async function getLeaderboard() {
 export async function getDashboard(userId: string) {
   const [history, gameCount, playerCount, recentGames] = await Promise.all([
     getPlayerHistory(userId),
-    prisma.game.count(),
+    prisma.game.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { isActive: true } }),
-    prisma.game.findMany({ include: gameInclude, orderBy: { playedOn: 'desc' }, take: 5 }),
+    prisma.game.findMany({
+      where: { deletedAt: null },
+      include: gameInclude,
+      orderBy: { playedOn: 'desc' },
+      take: 5,
+    }),
   ]);
 
   return {
@@ -170,7 +205,7 @@ export async function getDashboard(userId: string) {
  */
 export async function getGroupStats(from?: Date) {
   const games = await prisma.game.findMany({
-    where: from ? { playedOn: { gte: from } } : {},
+    where: { deletedAt: null, ...(from ? { playedOn: { gte: from } } : {}) },
     include: gameInclude,
     orderBy: { playedOn: 'desc' },
   });
@@ -192,8 +227,18 @@ export async function getGroupStats(from?: Date) {
       /** buyIn - cashOut. Anything but zero is a night that does not add up. */
       difference: ledger.totals.difference,
       topWinner: topWinner
-        ? { userId: topWinner.userId, displayName: topWinner.displayName, tableNet: topWinner.tableNet }
+        ? {
+            userId: topWinner.userId,
+            displayName: topWinner.displayName,
+            tableNet: topWinner.tableNet,
+          }
         : null,
+      /** How everyone did, for anything that follows players over time. */
+      results: ledger.lines.map((line) => ({
+        userId: line.userId,
+        net: line.net ?? 0,
+        isWinner: line.isWinner,
+      })),
     };
   });
 
@@ -239,6 +284,7 @@ export async function getGroupStats(from?: Date) {
         averageBuyIn: Math.round(stats.totalBuyIn / rows.length),
         totalExpenseShare: sum(rows.map((row) => row.expenseShare)),
         dinnersCarried,
+        ...winStreaks(rows),
       };
     })
     .sort((a, b) => b.netProfit - a.netProfit || a.displayName.localeCompare(b.displayName));

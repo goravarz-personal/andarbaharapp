@@ -28,6 +28,8 @@ import { AddPhoneScreen } from '../screens/AddPhoneScreen';
 import { ShareNightScreen } from '../screens/ShareNightScreen';
 import { PollScreen } from '../screens/PollScreen';
 import { ManageRosterScreen } from '../screens/ManageRosterScreen';
+import { ChangeLogScreen } from '../screens/ChangeLogScreen';
+import { WaitingForServer } from '../screens/WaitingForServer';
 import { GroupStatsScreen } from '../screens/GroupStatsScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -83,12 +85,12 @@ function MainTabs() {
 }
 
 export function RootNavigator() {
-  const { status, user, mustAddPhone } = useAuth();
+  const { status, user, mustAddPhone, waitingForServer } = useAuth();
 
   if (status === 'loading') {
     return (
       <View style={styles.splash}>
-        <LoadingView label="" />
+        {waitingForServer ? <WaitingForServer /> : <LoadingView label="" />}
       </View>
     );
   }
@@ -145,6 +147,7 @@ export function RootNavigator() {
             <Stack.Screen name="PlayerDetail" component={PlayerDetailScreen} options={{ title: 'Player' }} />
             <Stack.Screen name="AddPlayer" component={AddPlayerScreen} options={{ title: 'New player' }} />
             <Stack.Screen name="ManageRoster" component={ManageRosterScreen} options={{ title: 'Roster' }} />
+            <Stack.Screen name="ChangeLog" component={ChangeLogScreen} options={{ title: 'Change log' }} />
             <Stack.Screen name="GroupStats" component={GroupStatsScreen} options={{ title: 'Group stats' }} />
             <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change password' }} />
             <Stack.Screen name="AddPhone" component={AddPhoneScreen} options={{ title: 'Your mobile number' }} />

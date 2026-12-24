@@ -142,6 +142,16 @@ export function GamesScreen() {
           );
         })}
       </View>
+
+      {isAdmin ? (
+        <Button
+          label="Change log and deleted nights"
+          variant="ghost"
+          icon="receipt-outline"
+          onPress={() => navigation.navigate('ChangeLog')}
+          style={styles.log}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -156,6 +166,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  log: { marginTop: spacing(4) },
   list: { marginTop: spacing(4), gap: spacing(3) },
   actions: { gap: spacing(2.5) },
   pressed: { opacity: 0.7 },

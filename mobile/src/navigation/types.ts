@@ -21,6 +21,8 @@ export type RootStackParamList = {
   Poll: undefined;
   ServerSettings: undefined;
   ManageRoster: undefined;
+  /** Who changed what, and the nights that can be brought back. */
+  ChangeLog: undefined;
   /** The whole group's numbers. */
   GroupStats: undefined;
 };
