@@ -16,9 +16,10 @@ appId: com.andarbahar.app
 - takeScreenshot: 2-keyboard-open
 # Tapped with the keyboard still up, so this fails if the button is behind it.
 - tapOn: 'Sign in'
-- extendedWaitUntil:
-    visible: 'What is your mobile number\?'
-    timeout: 120000
+- runFlow:
+    file: steps/wait-past-save-password.yaml
+    env:
+      NEXT: 'What is your mobile number\?'
 - takeScreenshot: 3-mobile-number
 - inputText: '9876543210'
 - tapOn: 'Save my number'

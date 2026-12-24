@@ -13,9 +13,10 @@ appId: com.andarbahar.app
 - tapOn: '••••••••'
 - inputText: 'admin123'
 - tapOn: 'Sign in'
-- extendedWaitUntil:
-    visible: 'Pick your own password'
-    timeout: 120000
+- runFlow:
+    file: steps/wait-past-save-password.yaml
+    env:
+      NEXT: 'Pick your own password'
 # Each label is there twice: the words above the box, then the box.
 - tapOn:
     text: 'Temporary password'
@@ -32,9 +33,10 @@ appId: com.andarbahar.app
 - takeScreenshot: password
 # From the keyboard: on a small screen the button is below it until you scroll.
 - pressKey: Enter
-- extendedWaitUntil:
-    visible: 'What is your mobile number\?'
-    timeout: 120000
+- runFlow:
+    file: steps/wait-past-save-password.yaml
+    env:
+      NEXT: 'What is your mobile number\?'
 - inputText: '9123456780'
 - tapOn: 'Save my number'
 - extendedWaitUntil:
