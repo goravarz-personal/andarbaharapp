@@ -291,9 +291,10 @@ The home-screen install covers most of what a native app gives you, for
 nothing. The same code also builds as real native apps.
 
 Every pull request that touches `mobile/` runs the **Phone apps** workflow. It
-builds both apps, opens them on an Android emulator and an iPhone simulator
-against a throwaway server with demo data, and signs in. The Android app that
-points at your real server is attached to the run as `AndarBahar-android`.
+builds the Android app, opens it on an emulator against a throwaway server with
+demo data, and signs in. The copy that points at your real server is attached to
+the run as `AndarBahar-android`. Start the workflow by hand from GitHub's Actions
+tab to check the iPhone app the same way, on a simulator.
 
 That Android file is signed with the public test key every React Native project
 shares. It is fine for trying the app on your own phone. Use a build from

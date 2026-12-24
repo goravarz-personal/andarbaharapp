@@ -106,7 +106,10 @@ jobs:
             phone-test
             server.log
 
+  # Only when started by hand, from the Actions tab: the group uses the Android
+  # app and the web app for now, and GitHub often has no Mac free.
   ios-test:
+    if: github.event_name == 'workflow_dispatch'
     # Expo 57 needs Xcode 26.4 or later, so macOS 26. If GitHub has no machine
     # free it cancels this job after 15 minutes: run it again later. The Intel
     # ones (macos-26-intel) are easier to get but too slow for the sign-in.
