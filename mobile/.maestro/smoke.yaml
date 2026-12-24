@@ -7,7 +7,7 @@ appId: com.andarbahar.app
     clearKeychain: true
 - extendedWaitUntil:
     visible: 'Sign in'
-    timeout: 60000
+    timeout: 120000
 - takeScreenshot: 1-sign-in
 - tapOn: 'ravi'
 - inputText: 'ravi'
@@ -22,13 +22,13 @@ appId: com.andarbahar.app
     optional: true
 - extendedWaitUntil:
     visible: 'What is your mobile number\?'
-    timeout: 30000
+    timeout: 120000
 - takeScreenshot: 3-mobile-number
 - inputText: '9876543210'
 - tapOn: 'Save my number'
 - extendedWaitUntil:
     visible: 'Recent games'
-    timeout: 30000
+    timeout: 120000
 - takeScreenshot: 4-home
 - tapOn: 'Games.*'
 - assertVisible: 'Saturday-Regular'
@@ -36,7 +36,7 @@ appId: com.andarbahar.app
 - tapOn: 'Saturday-Regular'
 - extendedWaitUntil:
     visible: 'Chips bought'
-    timeout: 15000
+    timeout: 120000
 - takeScreenshot: 6-night
 # Closing and reopening must not ask for the password again.
 - stopApp
@@ -44,4 +44,4 @@ appId: com.andarbahar.app
     stopApp: false
 - extendedWaitUntil:
     visible: 'Recent games'
-    timeout: 30000
+    timeout: 120000

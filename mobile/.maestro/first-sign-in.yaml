@@ -7,7 +7,7 @@ appId: com.andarbahar.app
     clearKeychain: true
 - extendedWaitUntil:
     visible: 'Sign in'
-    timeout: 60000
+    timeout: 120000
 - tapOn: 'ravi'
 - inputText: 'admin'
 - tapOn: '••••••••'
@@ -18,7 +18,7 @@ appId: com.andarbahar.app
     optional: true
 - extendedWaitUntil:
     visible: 'Pick your own password'
-    timeout: 30000
+    timeout: 120000
 # Each label is there twice: the words above the box, then the box.
 - tapOn:
     text: 'Temporary password'
@@ -36,10 +36,10 @@ appId: com.andarbahar.app
 - tapOn: 'Change password'
 - extendedWaitUntil:
     visible: 'What is your mobile number\?'
-    timeout: 30000
+    timeout: 120000
 - inputText: '9123456780'
 - tapOn: 'Save my number'
 - extendedWaitUntil:
     visible: 'Recent games'
-    timeout: 30000
+    timeout: 120000
 - takeScreenshot: admin-home

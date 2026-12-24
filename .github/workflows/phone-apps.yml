@@ -151,11 +151,18 @@ jobs:
             || { grep -E "error:|\*\* BUILD" xcodebuild.log | head -40; tail -40 xcodebuild.log; exit 1; }
         working-directory: mobile/ios
       - name: Sign in on an iPhone simulator
+        env:
+          # These machines are slow; the default is two minutes.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '900000'
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" mobile/ios/build/Build/Products/Release-iphonesimulator/AndarBahar.app
+          mkdir -p phone-test
+          xcrun simctl launch "$UDID" com.andarbahar.app
+          sleep 60
+          xcrun simctl io "$UDID" screenshot phone-test/launch.png
           maestro --device "$UDID" test mobile/.maestro --test-output-dir phone-test
       - if: always()
         uses: actions/upload-artifact@v4
