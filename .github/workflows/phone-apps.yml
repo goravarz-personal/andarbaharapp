@@ -94,9 +94,15 @@ jobs:
           profile: pixel_6
           # A slow emulator can put up "Pixel Launcher isn't responding" over the
           # app, so system error pop-ups are off. A crash still fails the checks.
+          # Android only looks at that setting when its configuration changes,
+          # hence the flick to dark mode and back, and a pop-up that got in first
+          # goes away with the launcher it is about.
           script: |
             adb shell settings put global hide_error_dialogs 1
+            adb shell cmd uimode night yes
+            adb shell cmd uimode night no
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell am force-stop com.google.android.apps.nexuslauncher
             maestro test mobile/.maestro --test-output-dir phone-test || { adb logcat -d -s AndroidRuntime:E ReactNativeJS:V ReactNative:W ReactHost:W ActivityManager:W unknown:E | tail -100; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml; exit 1; }
       - if: always()
         uses: actions/upload-artifact@v4
