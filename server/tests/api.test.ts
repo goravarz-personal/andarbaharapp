@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { app, auth, login, makeUser, resetDb, rs } from './helpers';
+import { HOME_GROUP, app, auth, login, makeUser, resetDb, rs } from './helpers';
 import { prisma } from '../src/lib/prisma';
 
 let adminToken: string;
@@ -616,6 +616,7 @@ describe('the change log', () => {
   it('is handed over a page at a time, and only to admins', async () => {
     await prisma.change.createMany({
       data: Array.from({ length: 60 }, (_, index) => ({
+        groupId: HOME_GROUP,
         actorName: 'Admin',
         summary: `Change ${index}`,
         at: new Date(Date.UTC(2026, 0, 1, 0, index)),

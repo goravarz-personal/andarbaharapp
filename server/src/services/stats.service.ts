@@ -7,6 +7,7 @@ import {
   serializeGameSummary,
   type GameWithRelations,
 } from './game.service';
+import { activeMember, getMyGroups, getMyInvitations } from './group.service';
 import type { PlayerLedgerLine } from './ledger.service';
 
 export interface PlayerStats {
@@ -91,8 +92,17 @@ async function historyFor(
   return rows;
 }
 
-export async function getPlayerHistory(userId: string): Promise<PlayerHistoryRow[]> {
-  return historyFor(userId);
+/** One player's nights in one group. */
+export async function getPlayerHistory(
+  userId: string,
+  groupId: string,
+): Promise<PlayerHistoryRow[]> {
+  return historyFor(userId, { groupId });
+}
+
+/** Everything they have played in the groups they are in now. */
+async function getOwnHistory(userId: string): Promise<PlayerHistoryRow[]> {
+  return historyFor(userId, { group: { memberships: { some: { userId, leftAt: null } } } });
 }
 
 export function summarise(rows: PlayerHistoryRow[]): PlayerStats {
@@ -114,8 +124,9 @@ export function summarise(rows: PlayerHistoryRow[]): PlayerStats {
   };
 }
 
-export async function getPlayerStats(userId: string): Promise<PlayerStats> {
-  return summarise(await getPlayerHistory(userId));
+/** Somebody's record across every group they are in. */
+export async function getOwnStats(userId: string): Promise<PlayerStats> {
+  return summarise(await getOwnHistory(userId));
 }
 
 /**
@@ -133,16 +144,18 @@ export function winStreaks(rows: Array<{ isWinner: boolean }>) {
   return { currentStreak: lastLoss === -1 ? rows.length : lastLoss, longestStreak };
 }
 
-/** All players ranked by lifetime net, for the leaderboard screen. */
-export async function getLeaderboard() {
-  const [users, games] = await Promise.all([
-    prisma.user.findMany({
-      where: { isActive: true },
-      select: { id: true, username: true, displayName: true, avatarColor: true, role: true },
-      orderBy: { displayName: 'asc' },
+/** Everyone in a group ranked by lifetime net, for the leaderboard screen. */
+export async function getLeaderboard(groupId: string) {
+  const [memberships, games] = await Promise.all([
+    prisma.membership.findMany({
+      where: { groupId, ...activeMember },
+      select: {
+        role: true,
+        user: { select: { id: true, username: true, displayName: true, avatarColor: true } },
+      },
     }),
     prisma.game.findMany({
-      where: { deletedAt: null },
+      where: { groupId, deletedAt: null },
       include: gameInclude,
       orderBy: { playedOn: 'desc' },
     }),
@@ -153,8 +166,8 @@ export async function getLeaderboard() {
     .filter((entry) => entry.ledger.complete)
     .map((entry) => ({ game: entry.game, lines: entry.ledger.lines }));
 
-  return users
-    .map((user) => {
+  return memberships
+    .map(({ user, role }) => {
       const rows: PlayerHistoryRow[] = [];
       for (const { game, lines } of ledgers) {
         const row = historyRow(
@@ -163,7 +176,7 @@ export async function getLeaderboard() {
         );
         if (row) rows.push(row);
       }
-      return { ...user, stats: summarise(rows) };
+      return { ...user, role, stats: summarise(rows) };
     })
     .sort((a, b) => {
       // Somebody who has never sat down is not leading the table on nil.
@@ -175,14 +188,14 @@ export async function getLeaderboard() {
     });
 }
 
-/** Home screen numbers for whoever is signed in. */
-export async function getDashboard(userId: string) {
+/** One group's home screen numbers, for whoever is signed in. */
+export async function getDashboard(userId: string, groupId: string) {
   const [history, gameCount, playerCount, recentGames] = await Promise.all([
-    getPlayerHistory(userId),
-    prisma.game.count({ where: { deletedAt: null } }),
-    prisma.user.count({ where: { isActive: true } }),
+    getPlayerHistory(userId, groupId),
+    prisma.game.count({ where: { groupId, deletedAt: null } }),
+    prisma.membership.count({ where: { groupId, ...activeMember } }),
     prisma.game.findMany({
-      where: { deletedAt: null },
+      where: { groupId, deletedAt: null },
       include: gameInclude,
       orderBy: { playedOn: 'desc' },
       take: 5,
@@ -196,16 +209,61 @@ export async function getDashboard(userId: string) {
   };
 }
 
+/** The home screen: how somebody is doing in each group they are in, and overall. */
+export async function getHome(userId: string) {
+  const groups = await getMyGroups(userId);
+  const groupIds = groups.map((group) => group.id);
+  const nameOf = new Map(groups.map((group) => [group.id, group.name]));
+
+  const [stats, invitations, recentGames, inGroups] = await Promise.all([
+    getOwnStats(userId),
+    getMyInvitations(userId),
+    prisma.game.findMany({
+      where: { groupId: { in: groupIds }, deletedAt: null },
+      include: gameInclude,
+      orderBy: { playedOn: 'desc' },
+      take: 5,
+    }),
+    Promise.all(
+      groups.map(async (group) => {
+        const [board, games] = await Promise.all([
+          getLeaderboard(group.id),
+          prisma.game.count({ where: { groupId: group.id, deletedAt: null } }),
+        ]);
+        const place = board.findIndex((row) => row.id === userId);
+        const own = board[place]?.stats ?? summarise([]);
+        return {
+          ...group,
+          stats: own,
+          totals: { games, players: board.length },
+          /** Where they stand by winnings, once they have a night to stand on. */
+          rank: own.gamesPlayed > 0 ? place + 1 : null,
+        };
+      }),
+    ),
+  ]);
+
+  return {
+    stats,
+    groups: inGroups,
+    invitations,
+    recentGames: recentGames.map((game) => ({
+      ...serializeGameSummary(game),
+      group: { id: game.groupId, name: nameOf.get(game.groupId) ?? '' },
+    })),
+  };
+}
+
 /**
  * The whole group's numbers, open to every player like the rest of the ledger.
  *
  * Everything here covers finished nights, the same as everyone's own record.
- * Players who have since been deactivated are kept in: they were at the table,
+ * Players who have since left are kept in: they were at the table,
  * and leaving them out would stop the figures adding up to the totals.
  */
-export async function getGroupStats(from?: Date) {
+export async function getGroupStats(groupId: string, from?: Date) {
   const games = await prisma.game.findMany({
-    where: { deletedAt: null, ...(from ? { playedOn: { gte: from } } : {}) },
+    where: { groupId, deletedAt: null, ...(from ? { playedOn: { gte: from } } : {}) },
     include: gameInclude,
     orderBy: { playedOn: 'desc' },
   });

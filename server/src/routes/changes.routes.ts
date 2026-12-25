@@ -1,22 +1,25 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { requireAdmin, requireAuth } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
+import { currentGroup, requireAdmin, withGroup } from '../middleware/group';
 import { asyncHandler } from '../middleware/validate';
 
 export const changesRouter = Router();
 
 const PAGE_SIZE = 50;
 
-/** Who changed what, newest first. ?after= is the last id already shown. */
+/** Who changed what in this group, newest first. ?after= is the last id already shown. */
 changesRouter.get(
   '/',
   requireAuth,
+  withGroup,
   requireAdmin,
   asyncHandler(async (req, res) => {
     const after = typeof req.query.after === 'string' ? req.query.after : null;
 
     // One more than a page, to know whether there is another.
     const rows = await prisma.change.findMany({
+      where: { groupId: currentGroup(req).id },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: PAGE_SIZE + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),

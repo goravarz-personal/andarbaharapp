@@ -6,11 +6,17 @@ import type { Prisma } from '@prisma/client';
  */
 export async function logChange(
   tx: Prisma.TransactionClient,
-  actor: { id: string; displayName: string },
+  actor: { id: string; displayName: string; groupId: string },
   summary: string,
   gameId?: string,
 ): Promise<void> {
   await tx.change.create({
-    data: { actorId: actor.id, actorName: actor.displayName, summary, gameId: gameId ?? null },
+    data: {
+      groupId: actor.groupId,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      summary,
+      gameId: gameId ?? null,
+    },
   });
 }

@@ -4,6 +4,7 @@ import { ApiError } from '../lib/errors';
 import { computeGameLedger } from './ledger.service';
 
 export const gameInclude = {
+  group: { select: { id: true, name: true } },
   createdBy: { select: { id: true, username: true, displayName: true } },
   players: {
     include: {
@@ -80,8 +81,11 @@ export function ledgerOf(game: GameWithRelations) {
   );
 }
 
-/** Full game payload the app renders, ledger already worked out. */
-export function serializeGame(game: GameWithRelations) {
+/**
+ * Full game payload the app renders, ledger already worked out. `canManage` is
+ * whether whoever asked is an admin of the group it belongs to.
+ */
+export function serializeGame(game: GameWithRelations, canManage: boolean) {
   const ledger = ledgerOf(game);
   const lineByUser = new Map(ledger.lines.map((line) => [line.userId, line]));
   const nameByUser = new Map(game.players.map((p) => [p.userId, p.user.displayName]));
@@ -89,6 +93,8 @@ export function serializeGame(game: GameWithRelations) {
 
   return {
     id: game.id,
+    group: game.group,
+    canManage,
     playedOn: game.playedOn.toISOString(),
     title: game.title,
     location: game.location,

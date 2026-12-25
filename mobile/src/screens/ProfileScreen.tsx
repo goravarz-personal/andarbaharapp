@@ -26,7 +26,7 @@ import { confirm, notify } from '../utils/dialog';
 import type { Player, PlayerStats } from '../api/types';
 
 export function ProfileScreen() {
-  const { api, user, apiUrl, isAdmin, signOut, refreshUser } = useAuth();
+  const { api, user, apiUrl, groups, openGroup, signOut, refreshUser } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const [editing, setEditing] = useState(false);
@@ -70,7 +70,7 @@ export function ProfileScreen() {
         <View style={styles.headText}>
           <View style={styles.nameRow}>
             <Text style={styles.name}>{user?.displayName}</Text>
-            {isAdmin ? <Badge label="Admin" tone="felt" /> : null}
+            {user?.isSuperAdmin ? <Badge label="SuperAdmin" tone="felt" /> : null}
           </View>
           <Text style={styles.username}>@{user?.username}</Text>
         </View>
@@ -133,6 +133,46 @@ export function ProfileScreen() {
         </Card>
       )}
 
+      <SectionHeader
+        title="Your groups"
+        action="New group"
+        onAction={() => navigation.navigate('NewGroup')}
+      />
+      <Card padded={false} style={styles.rows}>
+        {groups.length === 0 ? (
+          <Row title="None yet" subtitle="Start one, or ask to be invited" last />
+        ) : (
+          groups.map((group, index) => (
+            <Row
+              key={group.id}
+              title={group.name}
+              subtitle={group.role === 'ADMIN' ? 'You are an admin' : 'You are a player'}
+              left={<Ionicons name="people-outline" size={18} color={colors.feltSoft} />}
+              onPress={() => {
+                openGroup(group);
+                navigation.navigate('GroupHome');
+              }}
+              last={index === groups.length - 1}
+            />
+          ))
+        )}
+      </Card>
+
+      {user?.isSuperAdmin ? (
+        <>
+          <SectionHeader title="Running the app" />
+          <Card padded={false} style={styles.rows}>
+            <Row
+              title="All groups and accounts"
+              subtitle="As SuperAdmin, you can open any of them"
+              left={<Ionicons name="shield-checkmark-outline" size={18} color={colors.feltSoft} />}
+              onPress={() => navigation.navigate('SuperAdmin')}
+              last
+            />
+          </Card>
+        </>
+      ) : null}
+
       <InstallCard compact />
 
       <SectionHeader title="App" />
@@ -150,27 +190,12 @@ export function ProfileScreen() {
           onPress={() => navigation.navigate('AddPhone')}
         />
         <Row
-          title="Group stats"
-          subtitle="Every player and every night"
-          left={<Ionicons name="stats-chart-outline" size={18} color={colors.feltSoft} />}
-          onPress={() => navigation.navigate('GroupStats')}
-        />
-        <Row
           title="Server"
           subtitle={apiUrl}
           left={<Ionicons name="cloud-outline" size={18} color={colors.feltSoft} />}
           onPress={() => navigation.navigate('ServerSettings')}
-          last={!isAdmin}
+          last
         />
-        {isAdmin ? (
-          <Row
-            title="Manage the roster"
-            subtitle="Roles, passwords, who is still playing"
-            left={<Ionicons name="shield-checkmark-outline" size={18} color={colors.feltSoft} />}
-            onPress={() => navigation.navigate('ManageRoster')}
-            last
-          />
-        ) : null}
       </Card>
 
       <Button

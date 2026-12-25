@@ -4,14 +4,22 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../components/Screen';
 import { Button, Card, SegmentedControl, TextField } from '../components';
+import { inGroup } from '../components/inGroup';
 import { useAuth } from '../state/AuthContext';
 import { ApiError } from '../api/client';
 import { colors, font, radius, spacing } from '../theme';
 import type { Role } from '../api/types';
 
-/** Admin adds someone to the group. They get their own login straight away. */
-export function AddPlayerScreen() {
-  const { api } = useAuth();
+type Source = 'NEW' | 'EXISTING';
+
+/**
+ * Admin adds someone to the group: a login made for them on the spot, or an
+ * invitation if they have one already.
+ */
+export const AddPlayerScreen = inGroup(function AddPlayer() {
+  const { api, group } = useAuth();
+  const [source, setSource] = useState<Source>('NEW');
+  const [invited, setInvited] = useState<string | null>(null);
   const navigation = useNavigation();
 
   const [displayName, setDisplayName] = useState('');
@@ -25,6 +33,25 @@ export function AddPlayerScreen() {
   const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(
     null,
   );
+
+  async function invite() {
+    setError(null);
+    setInvited(null);
+    if (!group) return;
+    if (!username.trim()) return setFieldErrors({ username: 'Type their username.' });
+    setFieldErrors({});
+
+    setBusy(true);
+    try {
+      const response = await api.invite(group.id, username.trim());
+      setInvited(response.invited.displayName);
+      setUsername('');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not invite them.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit() {
     setError(null);
@@ -97,9 +124,52 @@ export function AddPlayerScreen() {
     );
   }
 
+  const sourcePicker = (
+    <SegmentedControl<Source>
+      value={source}
+      onChange={(next) => {
+        setSource(next);
+        setError(null);
+        setFieldErrors({});
+      }}
+      options={[
+        { value: 'NEW', label: 'Someone new' },
+        { value: 'EXISTING', label: 'Has an account' },
+      ]}
+    />
+  );
+
+  if (source === 'EXISTING') {
+    return (
+      <Screen footer={<Button label="Send the invitation" onPress={invite} loading={busy} />}>
+        {sourcePicker}
+        <Card style={styles.form}>
+          <TextField
+            label="Their username"
+            value={username}
+            onChangeText={setUsername}
+            placeholder="ravi"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={fieldErrors.username}
+            hint="It is on their You tab. The invitation shows up on their Home screen."
+            onSubmitEditing={invite}
+          />
+          {invited ? (
+            <Text style={styles.invited}>
+              {invited} has been invited, and is in the group once they accept.
+            </Text>
+          ) : null}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+        </Card>
+      </Screen>
+    );
+  }
+
   return (
     <Screen footer={<Button label="Add player" onPress={submit} loading={busy} />}>
-      <Card>
+      {sourcePicker}
+      <Card style={styles.form}>
         <TextField
           label="Name"
           value={displayName}
@@ -147,15 +217,15 @@ export function AddPlayerScreen() {
         />
         <Text style={styles.roleHint}>
           {role === 'PLAYER'
-            ? 'Sees every game, player and payment, and confirms money paid to them.'
-            : 'Full control: records games, edits any number, manages the roster.'}
+            ? 'Sees every game and player in this group.'
+            : 'Runs this group: records games, edits any number, manages the roster.'}
         </Text>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </Card>
     </Screen>
   );
-}
+});
 
 function Credential({ label, value }: { label: string; value: string }) {
   return (
@@ -169,6 +239,8 @@ function Credential({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  form: { marginTop: spacing(4) },
+  invited: { ...font.small, color: colors.win, lineHeight: 19 },
   roleLabel: { ...font.smallStrong, color: colors.inkMuted, marginBottom: spacing(1.5) },
   roleHint: { ...font.small, color: colors.inkFaint, marginTop: spacing(2), lineHeight: 18 },
   error: { ...font.small, color: colors.loss, marginTop: spacing(3) },

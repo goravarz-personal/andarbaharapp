@@ -57,3 +57,15 @@ export const sensitiveLimiter = rateLimit({
   keyGenerator: (req: Request) => req.user?.id ?? ipKeyGenerator(req.ip ?? ''),
   message: message('Too many attempts. Please wait a few minutes.'),
 });
+
+/**
+ * New accounts, per address. A whole table can be signing up over one Wi-Fi on
+ * the same evening, so this leaves room for that and not much more.
+ */
+export const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.isTest ? 1000 : 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: message('Too many new accounts from here. Please try again in an hour.'),
+});

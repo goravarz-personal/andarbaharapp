@@ -14,16 +14,18 @@ import {
   SectionHeader,
   TextField,
 } from '../components';
+import { inGroup } from '../components/inGroup';
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 import { confirm, notify } from '../utils/dialog';
-import type { Player } from '../api/types';
+import type { Player, SentInvitation } from '../api/types';
 
 /** Admin-only: roles, password resets, and who is still in the group. */
-export function ManageRosterScreen() {
-  const { api, user } = useAuth();
+export const ManageRosterScreen = inGroup(function ManageRoster() {
+  const { api, user, group } = useAuth();
+  const groupId = group?.id ?? '';
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [working, setWorking] = useState<string | null>(null);
   /** Which player's name is being edited, and what it has been changed to. */
@@ -33,9 +35,20 @@ export function ManageRosterScreen() {
     { id: string; name: string; username: string; password: string } | null
   >(null);
 
-  const { data, loading, error, refreshing, refetch } = useApiQuery<{ players: Player[] }>((client) =>
-    client.players(true),
-  );
+  const { data, loading, error, refreshing, refetch } = useApiQuery<{
+    players: Player[];
+    invitations: SentInvitation[];
+  }>(async (client) => {
+    const [{ players }, { invitations }] = await Promise.all([
+      client.players(true),
+      client.sentInvitations(groupId),
+    ]);
+    return { players, invitations };
+  });
+
+  /** Their name and password are only this group's business if it gave them their login. */
+  const managesAccount = (player: Player) =>
+    player.canManageAccount === true || user?.isSuperAdmin === true;
 
   async function act(id: string, run: () => Promise<unknown>, failure: string) {
     setWorking(id);
@@ -92,7 +105,7 @@ export function ManageRosterScreen() {
         ? `Make ${player.displayName} an admin?`
         : `Remove ${player.displayName}'s admin access?`,
       message: makingAdmin
-        ? 'Admins can record and edit any game, and manage everyone on the roster.'
+        ? 'Admins can record and edit any game in this group, and manage its roster.'
         : 'They will still see everything, but can no longer change games or players.',
       confirmLabel: makingAdmin ? 'Make admin' : 'Remove access',
       onConfirm: () =>
@@ -106,17 +119,26 @@ export function ManageRosterScreen() {
 
   function toggleActive(player: Player) {
     const reactivating = !player.isActive;
+    // Somebody who runs their own account is asked rather than put back.
+    const inviting = reactivating && !managesAccount(player);
     confirm({
-      title: reactivating ? `Bring ${player.displayName} back?` : `Deactivate ${player.displayName}?`,
-      message: reactivating
-        ? 'They will be able to sign in again and join new games.'
-        : 'They keep their game history but cannot sign in or be added to new games.',
-      confirmLabel: reactivating ? 'Reactivate' : 'Deactivate',
+      title: reactivating
+        ? `Bring ${player.displayName} back?`
+        : `Remove ${player.displayName} from the group?`,
+      message: inviting
+        ? 'They get an invitation, and are back once they accept it.'
+        : reactivating
+          ? 'They will see the group again and can join new games.'
+          : 'The nights they played stay on the books, but they can no longer see the group or be added to new games.',
+      confirmLabel: inviting ? 'Invite' : reactivating ? 'Bring back' : 'Remove',
       destructive: !reactivating,
       onConfirm: () =>
         void act(
           player.id,
-          () => api.updatePlayer(player.id, { isActive: reactivating }),
+          () =>
+            inviting
+              ? api.invite(groupId, player.username)
+              : api.updatePlayer(player.id, { isActive: reactivating }),
           'Could not update them',
         ),
     });
@@ -126,6 +148,7 @@ export function ManageRosterScreen() {
   if (error && !data) return <Screen><ErrorNotice message={error} onRetry={refetch} /></Screen>;
 
   const players = data?.players ?? [];
+  const invitations = data?.invitations ?? [];
   const active = players.filter((player) => player.isActive);
   const inactive = players.filter((player) => !player.isActive);
 
@@ -142,6 +165,7 @@ export function ManageRosterScreen() {
           key={player.id}
           player={player}
           isMe={player.id === user?.id}
+          managesAccount={managesAccount(player)}
           busy={working === player.id}
           renaming={renaming?.id === player.id ? renaming.name : null}
           onRenameChange={(name) => setRenaming({ id: player.id, name })}
@@ -168,6 +192,39 @@ export function ManageRosterScreen() {
         />
       ))}
 
+      {invitations.length > 0 ? (
+        <>
+          <SectionHeader title="Invited, not answered yet" />
+          {invitations.map((invitation) => (
+            <Card key={invitation.id} style={[styles.card, styles.head]}>
+              <Avatar
+                name={invitation.user.displayName}
+                color={invitation.user.avatarColor}
+                size={38}
+              />
+              <View style={styles.headText}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {invitation.user.displayName}
+                </Text>
+                <Text style={styles.username}>@{invitation.user.username}</Text>
+              </View>
+              <Button
+                label="Take back"
+                variant="ghost"
+                loading={working === invitation.id}
+                onPress={() =>
+                  void act(
+                    invitation.id,
+                    () => api.withdrawInvitation(groupId, invitation.id),
+                    'Could not take it back',
+                  )
+                }
+              />
+            </Card>
+          ))}
+        </>
+      ) : null}
+
       {inactive.length > 0 ? (
         <>
           <SectionHeader title="No longer playing" />
@@ -176,6 +233,7 @@ export function ManageRosterScreen() {
               key={player.id}
               player={player}
               isMe={player.id === user?.id}
+              managesAccount={managesAccount(player)}
               busy={working === player.id}
               renaming={renaming?.id === player.id ? renaming.name : null}
               onRenameChange={(name) => setRenaming({ id: player.id, name })}
@@ -205,11 +263,12 @@ export function ManageRosterScreen() {
       ) : null}
     </Screen>
   );
-}
+});
 
 function PlayerCard({
   player,
   isMe,
+  managesAccount,
   busy,
   renaming,
   onRenameStart,
@@ -227,6 +286,8 @@ function PlayerCard({
 }: {
   player: Player;
   isMe: boolean;
+  /** Whether their name and password can be changed from here. */
+  managesAccount: boolean;
   busy: boolean;
   /** The in-progress name, or null when this card is not being renamed. */
   renaming: string | null;
@@ -304,17 +365,21 @@ function PlayerCard({
       </Pressable>
 
       <View style={styles.actions}>
-        <Action icon="pencil-outline" label="Rename" onPress={onRenameStart} />
-        <Action icon="key-outline" label="Password" onPress={onResetStart} />
+        {managesAccount ? (
+          <>
+            <Action icon="pencil-outline" label="Rename" onPress={onRenameStart} />
+            <Action icon="key-outline" label="Password" onPress={onResetStart} />
+          </>
+        ) : null}
         <Action
           icon={player.role === 'ADMIN' ? 'person-outline' : 'shield-checkmark-outline'}
           label={player.role === 'ADMIN' ? 'Make player' : 'Make admin'}
           onPress={onToggleRole}
-          disabled={isMe}
+          disabled={isMe || !player.isActive}
         />
         <Action
           icon={player.isActive ? 'pause-circle-outline' : 'play-circle-outline'}
-          label={player.isActive ? 'Deactivate' : 'Reactivate'}
+          label={player.isActive ? 'Remove' : 'Bring back'}
           onPress={onToggleActive}
           disabled={isMe}
           tone={player.isActive ? 'danger' : 'default'}

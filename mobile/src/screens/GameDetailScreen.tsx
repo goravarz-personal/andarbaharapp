@@ -49,7 +49,7 @@ const TYPE_ICONS: Record<ExpenseType, keyof typeof Ionicons.glyphMap> = {
 export function GameDetailScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'GameDetail'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { api, isAdmin, user } = useAuth();
+  const { api, user, group, openGroup } = useAuth();
   const { gameId } = route.params;
 
   const { data, loading, error, refreshing, refetch, setData } = useApiQuery<{ game: Game }>(
@@ -58,11 +58,18 @@ export function GameDetailScreen() {
   );
 
   const game = data?.game;
+  const isAdmin = game?.canManage ?? false;
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     if (game) navigation.setOptions({ title: game.title ?? formatDate(game.playedOn) });
   }, [navigation, game]);
+
+  // Opened from Home or a link, a game can belong to a group other than the one
+  // the app was showing. Everything reached from here is about the game's own.
+  React.useEffect(() => {
+    if (game && game.group.id !== group?.id) openGroup(game.group);
+  }, [game, group?.id, openGroup]);
 
   function confirmDelete() {
     if (!game) return;

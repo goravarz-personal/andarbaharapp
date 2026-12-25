@@ -1,11 +1,13 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../lib/errors';
-import { requireAdmin, requireAuth, currentUser } from '../middleware/auth';
+import { requireAuth, currentUser } from '../middleware/auth';
+import { actorIn, currentGroup, groupFor, requireAdmin, withGroup } from '../middleware/group';
+import { activeMember } from '../services/group.service';
 import { asyncHandler, parseOrThrow, validateBody } from '../middleware/validate';
 import { generateTempPassword, hashPassword } from '../lib/password';
-import { emptyToNull, pickAvatarColor } from '../services/user.service';
+import { emptyToNull, pickAvatarColor, USERNAME_TAKEN } from '../services/user.service';
 import { logChange } from '../services/change.service';
 import { formatRupees } from '../lib/money';
 import {
@@ -34,6 +36,25 @@ export const gamesRouter = Router();
 // Reading is open to every signed-in player. Every change below is admin only,
 // without exception - see the "only an admin can change a game" test.
 gamesRouter.use(requireAuth);
+
+const GONE = 'That game no longer exists.';
+
+/**
+ * A game says which group it belongs to, so nothing sent alongside gets a say.
+ * To anybody outside that group it may as well not exist.
+ */
+gamesRouter.param('id', (req, _res, next, id: string) => {
+  void (async () => {
+    const game = await prisma.game.findUnique({ where: { id }, select: { groupId: true } });
+    if (!game) throw ApiError.notFound(GONE);
+    req.group = await groupFor(currentUser(req), game.groupId, GONE);
+  })().then(() => next(), next);
+});
+
+/** A game as whoever is asking gets to see it. */
+async function gameFor(req: Request, id: string) {
+  return serializeGame(await findGameOrThrow(id), currentGroup(req).role === 'ADMIN');
+}
 
 /** What the change log needs to say whose seat it was and what was on it. */
 const seatInclude = {
@@ -67,11 +88,12 @@ function describeExpense(
 /** List of game nights, newest first. Optional player / date filters. */
 gamesRouter.get(
   '/',
+  withGroup,
   asyncHandler(async (req, res) => {
     const { playerId, from, to } = req.query as Record<string, string | undefined>;
     const limit = Math.min(Number(req.query.limit ?? 100) || 100, 500);
 
-    const where: Prisma.GameWhereInput = { deletedAt: null };
+    const where: Prisma.GameWhereInput = { groupId: currentGroup(req).id, deletedAt: null };
     if (playerId) where.players = { some: { userId: playerId } };
     if (from || to) {
       where.playedOn = {
@@ -94,10 +116,11 @@ gamesRouter.get(
 /** Nights an admin deleted, most recent first, so they can be brought back. */
 gamesRouter.get(
   '/deleted',
+  withGroup,
   requireAdmin,
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const games = await prisma.game.findMany({
-      where: { deletedAt: { not: null } },
+      where: { groupId: currentGroup(req).id, deletedAt: { not: null } },
       orderBy: { deletedAt: 'desc' },
       select: {
         id: true,
@@ -116,7 +139,7 @@ gamesRouter.get(
 gamesRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    res.json({ game: serializeGame(await findGameOrThrow(String(req.params.id))) });
+    res.json({ game: await gameFor(req, String(req.params.id)) });
   }),
 );
 
@@ -126,10 +149,12 @@ gamesRouter.get(
  */
 gamesRouter.post(
   '/',
+  withGroup,
   requireAdmin,
   validateBody(createGameSchema),
   asyncHandler(async (req, res) => {
     const me = currentUser(req);
+    const groupId = currentGroup(req).id;
     const body = req.body as {
       playedOn: string;
       title?: string;
@@ -145,7 +170,9 @@ gamesRouter.post(
       throw ApiError.badRequest('The same player is listed twice.');
     }
     if (userIds.length > 0) {
-      const found = await prisma.user.count({ where: { id: { in: userIds } } });
+      const found = await prisma.membership.count({
+        where: { groupId, userId: { in: userIds }, ...activeMember },
+      });
       if (found !== userIds.length)
         throw ApiError.badRequest('One of those players does not exist.');
     }
@@ -156,6 +183,7 @@ gamesRouter.post(
     const game = await prisma.$transaction(async (tx) => {
       const created = await tx.game.create({
         data: {
+          groupId,
           playedOn,
           title: body.title ?? null,
           location: body.location ?? null,
@@ -197,11 +225,11 @@ gamesRouter.post(
           },
         });
       }
-      await logChange(tx, me, 'Started the night', created.id);
+      await logChange(tx, actorIn(req), 'Started the night', created.id);
       return created;
     });
 
-    res.status(201).json({ game: serializeGame(await findGameOrThrow(game.id)) });
+    res.status(201).json({ game: await gameFor(req, game.id) });
   }),
 );
 
@@ -229,10 +257,10 @@ gamesRouter.patch(
           notes: body.notes,
         },
       });
-      await logChange(tx, currentUser(req), "Edited the night's details", id);
+      await logChange(tx, actorIn(req), "Edited the night's details", id);
     });
 
-    res.json({ game: serializeGame(await findGameOrThrow(id)) });
+    res.json({ game: await gameFor(req, id) });
   }),
 );
 
@@ -245,7 +273,7 @@ gamesRouter.delete(
     // Marked rather than removed, so a slip of the thumb can be undone.
     await prisma.$transaction(async (tx) => {
       await tx.game.update({ where: { id }, data: { deletedAt: new Date() } });
-      await logChange(tx, currentUser(req), 'Deleted the night', id);
+      await logChange(tx, actorIn(req), 'Deleted the night', id);
     });
     res.json({ deleted: true });
   }),
@@ -263,9 +291,9 @@ gamesRouter.post(
         data: { deletedAt: null },
       });
       if (count === 0) throw ApiError.notFound('There is no deleted night to bring back.');
-      await logChange(tx, currentUser(req), 'Brought the night back', id);
+      await logChange(tx, actorIn(req), 'Brought the night back', id);
     });
-    res.json({ game: serializeGame(await findGameOrThrow(id)) });
+    res.json({ game: await gameFor(req, id) });
   }),
 );
 
@@ -300,9 +328,9 @@ gamesRouter.post(
 
     await prisma.$transaction(async (tx) => {
       await tx.game.update({ where: { id }, data: { endedAt: new Date() } });
-      await logChange(tx, currentUser(req), 'Ended the night', id);
+      await logChange(tx, actorIn(req), 'Ended the night', id);
     });
-    res.json({ game: serializeGame(await findGameOrThrow(id)) });
+    res.json({ game: await gameFor(req, id) });
   }),
 );
 
@@ -317,9 +345,9 @@ gamesRouter.post(
 
     await prisma.$transaction(async (tx) => {
       await tx.game.update({ where: { id }, data: { endedAt: null } });
-      await logChange(tx, currentUser(req), 'Reopened the night', id);
+      await logChange(tx, actorIn(req), 'Reopened the night', id);
     });
-    res.json({ game: serializeGame(await findGameOrThrow(id)) });
+    res.json({ game: await gameFor(req, id) });
   }),
 );
 
@@ -355,7 +383,7 @@ gamesRouter.post(
       if (body.newPlayer) {
         const username = body.newPlayer.username.toLowerCase();
         const taken = await tx.user.findUnique({ where: { username } });
-        if (taken) throw ApiError.conflict('That username is already taken.');
+        if (taken) throw ApiError.conflict(USERNAME_TAKEN);
 
         temporaryPassword = generateTempPassword();
         const created = await tx.user.create({
@@ -365,9 +393,10 @@ gamesRouter.post(
             email: emptyToNull(body.newPlayer.email) ?? null,
             phone: emptyToNull(body.newPlayer.phone) ?? null,
             passwordHash: await hashPassword(temporaryPassword),
-            role: 'PLAYER',
             mustChangePassword: true,
             avatarColor: pickAvatarColor(username),
+            managedByGroupId: currentGroup(req).id,
+            memberships: { create: { groupId: currentGroup(req).id } },
           },
         });
         userId = created.id;
@@ -375,7 +404,9 @@ gamesRouter.post(
 
       if (!userId) throw ApiError.badRequest('Say who is sitting down.');
 
-      const exists = await tx.user.findUnique({ where: { id: userId } });
+      const exists = await tx.user.findFirst({
+        where: { id: userId, memberships: { some: { groupId: currentGroup(req).id, leftAt: null } } },
+      });
       if (!exists) throw ApiError.badRequest('No such player.');
 
       const already = await tx.gamePlayer.findUnique({
@@ -397,7 +428,7 @@ gamesRouter.post(
       if (body.isBanker) await clearOtherBankers(tx, gameId, userId);
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Seated ${exists.displayName}${body.newPlayer ? ', a new player,' : ''} with ${formatRupees(body.buyIn ?? 0)}` +
           (body.isBanker ? ' as the banker' : ''),
         gameId,
@@ -406,7 +437,7 @@ gamesRouter.post(
     });
 
     res.status(201).json({
-      game: serializeGame(await findGameOrThrow(gameId)),
+      game: await gameFor(req, gameId),
       temporaryPassword: result.temporaryPassword,
     });
   }),
@@ -445,13 +476,13 @@ gamesRouter.post(
       });
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Added a ${formatRupees(body.amount)} buy-in for ${seat.user.displayName}`,
         gameId,
       );
     });
 
-    res.status(201).json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.status(201).json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -476,12 +507,12 @@ gamesRouter.delete(
       await tx.buyIn.delete({ where: { id: buyInId } });
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Removed a ${formatRupees(entry.amount)} buy-in from ${entry.gamePlayer.user.displayName}`,
         gameId,
       );
     });
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -515,13 +546,13 @@ gamesRouter.post(
       });
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Cashed ${seat.user.displayName} out for ${formatRupees(body.amount)}`,
         gameId,
       );
     });
 
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -549,14 +580,14 @@ gamesRouter.delete(
       if (seat.cashOut !== null) {
         await logChange(
           tx,
-          currentUser(req),
+          actorIn(req),
           `Undid ${seat.user.displayName}'s ${formatRupees(seat.cashOut)} cash-out`,
           gameId,
         );
       }
     });
 
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -584,7 +615,7 @@ gamesRouter.patch(
       const { displayName } = seat.user;
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         body.isBanker === undefined
           ? `Changed the note on ${displayName}'s seat`
           : body.isBanker
@@ -594,7 +625,7 @@ gamesRouter.patch(
       );
     });
 
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -629,13 +660,13 @@ gamesRouter.delete(
       await tx.gamePlayer.delete({ where: { id: playerId } });
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Took ${seat.user.displayName} off the night, with ${formatRupees(bought)} bought in` +
           (seat.cashOut === null ? '' : ` and ${formatRupees(seat.cashOut)} cashed out`),
         gameId,
       );
     });
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -679,10 +710,10 @@ gamesRouter.post(
           },
         },
       });
-      await logChange(tx, currentUser(req), `Added ${describeExpense(expense)}`, gameId);
+      await logChange(tx, actorIn(req), `Added ${describeExpense(expense)}`, gameId);
     });
 
-    res.status(201).json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.status(201).json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -742,13 +773,13 @@ gamesRouter.patch(
       });
       await logChange(
         tx,
-        currentUser(req),
+        actorIn(req),
         `Changed ${describeExpense(existing)} to ${describeExpense(updated)}`,
         gameId,
       );
     });
 
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );
 
@@ -768,8 +799,8 @@ gamesRouter.delete(
 
     await prisma.$transaction(async (tx) => {
       await tx.expense.delete({ where: { id: expenseId } });
-      await logChange(tx, currentUser(req), `Removed ${describeExpense(existing)}`, gameId);
+      await logChange(tx, actorIn(req), `Removed ${describeExpense(existing)}`, gameId);
     });
-    res.json({ game: serializeGame(await findGameOrThrow(gameId)) });
+    res.json({ game: await gameFor(req, gameId) });
   }),
 );

@@ -5,11 +5,11 @@ import { Screen } from '../components/Screen';
 import { Button, Card, SectionHeader, TextField } from '../components';
 import { buildPollMessage, DEFAULT_POLL_OPTIONS } from '../utils/poll';
 import { sendViaWhatsApp } from '../utils/whatsapp';
+import { useUsualPlace } from '../state/useUsualPlace';
 import { fromDateInput, formatDate, nextWeekday, shiftDays, todayInput } from '../utils/date';
 import { notify } from '../utils/dialog';
 import { colors, font, radius, spacing } from '../theme';
 
-const DEFAULT_LOCATION = 'Katte Room';
 const MAX_OPTIONS = 10;
 
 /**
@@ -22,10 +22,11 @@ const MAX_OPTIONS = 10;
  */
 export function PollScreen() {
   const [playedOn, setPlayedOn] = useState(() => nextWeekday(6));
-  const [where, setWhere] = useState(DEFAULT_LOCATION);
+  const [where, setWhere] = useState('');
   const [question, setQuestion] = useState('Who is in?');
   const [options, setOptions] = useState<string[]>(DEFAULT_POLL_OPTIONS);
   const [error, setError] = useState<string | null>(null);
+  useUsualPlace(setWhere);
 
   const iso = fromDateInput(playedOn);
   const filled = options.map((option) => option.trim()).filter(Boolean);
@@ -95,7 +96,7 @@ export function PollScreen() {
           label="Where"
           value={where}
           onChangeText={setWhere}
-          placeholder={DEFAULT_LOCATION}
+          placeholder="Katte Room"
         />
         <TextField
           label="What to ask"

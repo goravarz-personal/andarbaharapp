@@ -7,7 +7,7 @@ export interface AuthUser {
   id: string;
   username: string;
   displayName: string;
-  role: string;
+  isSuperAdmin: boolean;
   isActive: boolean;
   mustChangePassword: boolean;
 }
@@ -42,7 +42,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       id: user.id,
       username: user.username,
       displayName: user.displayName,
-      role: user.role,
+      isSuperAdmin: user.isSuperAdmin,
       isActive: user.isActive,
       mustChangePassword: user.mustChangePassword,
     };
@@ -52,10 +52,13 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
-/** Admin-only guard. Must run after requireAuth. */
-export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
-  if (req.user?.role !== 'ADMIN') {
-    next(ApiError.forbidden('Only an admin can do that.'));
+/**
+ * Whoever runs the whole app. Must run after requireAuth. What an admin of one
+ * group may do is decided in middleware/group.ts.
+ */
+export function requireSuperAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user?.isSuperAdmin) {
+    next(ApiError.forbidden('Only a SuperAdmin can do that.'));
     return;
   }
   next();
@@ -64,8 +67,4 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
 export function currentUser(req: Request): AuthUser {
   if (!req.user) throw ApiError.unauthorized();
   return req.user;
-}
-
-export function isAdmin(req: Request): boolean {
-  return req.user?.role === 'ADMIN';
 }

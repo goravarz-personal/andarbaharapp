@@ -30,7 +30,8 @@ generator client {
   provider = "prisma-client-js"
 }
 
-/// A person. Every player has their own login; role decides what they can change.
+/// A person, with their own login. What they can change is decided group by
+/// group, by their Membership; isSuperAdmin is the one thing that spans them.
 model User {
   id                 String   @id @default(cuid())
   username           String   @unique
@@ -38,8 +39,16 @@ model User {
   email              String?  @unique
   phone              String?
   passwordHash       String
-  /// "ADMIN" | "PLAYER"
+  /// Where admin access lived before there were groups. Nothing writes it any
+  /// more. It is kept so the version being replaced still runs mid-deploy, and
+  /// can be dropped by a later migration.
   role               String   @default("PLAYER")
+  /// Runs the whole app: can act as an admin of every group, and manages accounts.
+  isSuperAdmin       Boolean  @default(false)
+  /// The group whose admin created this login. Its admins may rename them and
+  /// reset their password, for as long as they are in no other group. Null for
+  /// people who signed themselves up, who look after their own account.
+  managedByGroupId   String?
   isActive           Boolean  @default(true)
   mustChangePassword Boolean  @default(false)
   /// Bumped on password change / deactivation so old JWTs stop working.
@@ -53,13 +62,69 @@ model User {
   expensesPaid  Expense[]      @relation("ExpensePaidBy")
   expenseShares ExpenseShare[]
   changes       Change[]
+  managedBy     Group?         @relation("ManagedBy", fields: [managedByGroupId], references: [id], onDelete: SetNull)
+  memberships   Membership[]
+  invitations   Invitation[]   @relation("InvitedUser")
+  invitesSent   Invitation[]   @relation("InvitedBy")
 
   @@index([role])
 }
 
+/// A set of people who play together, and the ledger they share. Nothing in
+/// one group can be seen from another.
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+  invitations Invitation[]
+  games       Game[]
+  changes     Change[]
+  manages     User[]       @relation("ManagedBy")
+}
+
+/// Somebody's place in a group. Leaving marks it rather than removing it, so
+/// the nights they played still belong to somebody.
+model Membership {
+  id       String    @id @default(cuid())
+  groupId  String
+  userId   String
+  /// "ADMIN" | "PLAYER"
+  role     String    @default("PLAYER")
+  joinedAt DateTime  @default(now())
+  /// When they left or were removed. Null while they are in the group.
+  leftAt   DateTime?
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+/// An admin asking somebody who already has an account to join. Gone once it
+/// is answered or withdrawn.
+model Invitation {
+  id          String   @id @default(cuid())
+  groupId     String
+  userId      String
+  invitedById String
+  createdAt   DateTime @default(now())
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User  @relation("InvitedUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
 /// One game night.
 model Game {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
+  groupId     String
   playedOn    DateTime
   title       String?
   location    String?
@@ -73,33 +138,34 @@ model Game {
   /// number, but nothing about it is thrown away, so it can be brought back.
   deletedAt   DateTime?
   createdById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
+  group     Group        @relation(fields: [groupId], references: [id])
   createdBy User         @relation("GameCreatedBy", fields: [createdById], references: [id])
   players   GamePlayer[]
   expenses  Expense[]
   changes   Change[]
 
-  @@index([playedOn])
+  @@index([groupId, playedOn])
 }
 
 /// A player's seat for the night.
 model GamePlayer {
-  id       String   @id @default(cuid())
-  gameId   String
-  userId   String
+  id          String    @id @default(cuid())
+  gameId      String
+  userId      String
   /// When they sat down.
-  joinedAt DateTime @default(now())
+  joinedAt    DateTime  @default(now())
   /// What they walked away with. Null while they are still playing.
   cashOut     Int?
   cashedOutAt DateTime?
   /// At most one per game. Whoever ran the bank that night.
-  isBanker Boolean @default(false)
-  notes    String?
+  isBanker    Boolean   @default(false)
+  notes       String?
 
-  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game   Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   buyIns BuyIn[]
 
   @@unique([gameId, userId])
@@ -121,13 +187,13 @@ model BuyIn {
 
 /// What the night cost. Several dinner rows add up to one dinner bill.
 model Expense {
-  id     String  @id @default(cuid())
-  gameId String
+  id       String   @id @default(cuid())
+  gameId   String
   /// See ExpenseTypeSchema in src/types/enums.ts.
-  type   String  @default("DINNER")
+  type     String   @default("DINNER")
   /// Optional note - "starters", "the biryani".
-  label  String?
-  amount Int
+  label    String?
+  amount   Int
   /// Who actually laid the money out.
   paidById String?
   /// When it was spent.
@@ -161,6 +227,7 @@ model ExpenseShare {
 /// and never edited: names and amounts are as they were at the time.
 model Change {
   id        String   @id @default(cuid())
+  groupId   String
   at        DateTime @default(now())
   /// Kept separately from actorId so the log survives the account.
   actorName String
@@ -168,8 +235,9 @@ model Change {
   summary   String
   gameId    String?
 
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
   game  Game? @relation(fields: [gameId], references: [id], onDelete: SetNull)
 
-  @@index([at])
+  @@index([groupId, at])
 }

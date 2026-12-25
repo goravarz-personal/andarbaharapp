@@ -113,10 +113,14 @@ leaving the table.
 > without one, and will not let them past it. Fill it in when you add them and
 > they never see that screen. An Indian number can go in without the +91.
 
-Everyone can see every game and every player's record. Only admins can open a
-game, seat players, record buy-ins and cash-outs, or change any number — for
-everyone else the app is read-only. If you want someone else to be able to run
-a night, open **Players** → **Manage the roster** → **Make admin**.
+The first thing to do is start a group, from **Home**. Everyone in it can see
+its games and its players' records, and nobody outside it can. Only its admins
+can open a night or change anything; to share that, open **Players** → **Manage
+the roster** → **Make admin**.
+
+Anybody with the link can sign up and start a group of their own. Your `admin`
+account is the SuperAdmin: under **You** → **All groups and accounts** it can open
+any group, reset any password and switch accounts off.
 
 ---
 
@@ -192,9 +196,22 @@ read-only.
 by itself. Your friends get the new version next time they open it — no
 reinstall, no app store.
 
-**Backups.** Neon keeps point-in-time history on the free plan, so a mistake is
-recoverable. For your own copy, the Neon dashboard has an export option. Worth
-doing occasionally once there is real money history in it.
+<a id="backups"></a>
+**Backups.** The server makes them by itself: before each new version touches
+the database, before it undoes or restores anything, and once a day while it is
+awake. It keeps the last 7 daily ones and the last 10 others. They sit in the
+same database, in schemas called `backup_…`, and their names are in the
+`aadarbahar-api` log on Render each time it starts.
+
+To put one back, open `aadarbahar-api` → **Environment** on Render, add
+`RESTORE_BACKUP` with the backup's name, and save. The server restarts, backs up
+what is there now, and replaces it with that backup. It does this once, but
+remove the setting afterwards. The log says `Restored …`, or `NOT RESTORED` and
+why; a backup only fits the version of the database it was taken from.
+
+These undo a bad change or a mistake. They would not survive losing the database
+itself. For that, Neon keeps a short history of its own, and its dashboard has an
+export option for a copy of your own.
 
 **Getting rid of the sleeping.** On the Render dashboard, open `aadarbahar-api`
 → **Settings** → **Instance Type** → **Starter ($7/month)**. Nothing else
@@ -284,6 +301,37 @@ them the same environment variables listed in `server/.env.example`, and host
 the built `mobile/dist` folder anywhere static.
 
 ---
+
+## Going back to one group
+
+The change that brought in groups also changed the database, so the code from
+before it cannot simply be put back: buy-ins and new games would fail. The
+server undoes the database part itself, **as long as the version you go back to
+still has the backup code** (`server/src/prepare.ts`). GitHub's own **Revert**
+button and Render's **Rollback** would remove that too, so do not use them for
+this change. Do this instead, where `BEFORE` is the last commit before the merge
+and `MERGE` is the merge itself:
+
+```bash
+git checkout -b one-group-again MERGE
+git rm -rq . && git checkout BEFORE -- .
+git checkout MERGE -- server/package.json server/src/index.ts server/src/prepare.ts \
+  server/src/services/backup.service.ts server/tests/backup.test.ts
+git commit -m "Go back to one group"
+```
+
+Merge that branch at a time when nobody is playing. As the server starts it
+takes a backup and then runs the undo script. The first group keeps everything,
+including nights played since the merge. **Every other group and its games are
+deleted**, and so is every account that was never in the first group. Anyone who
+had left the first group is switched off.
+
+To have it *exactly* as it was before the merge instead, losing the nights since
+then as well, also restore the backup taken at the merge (see
+[Backups](#backups)), once the older version is running.
+
+If the undo was ever missed, run
+`server/prisma/rollback/20261225120000_groups.sql` in Neon's SQL editor.
 
 ## Real iPhone and Android apps
 

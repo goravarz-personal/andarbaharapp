@@ -5,6 +5,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../components/Screen';
 import { Badge, Button, Card, EmptyState, ErrorNotice, LoadingView, Money } from '../components';
+import { GroupPicker } from '../components/GroupPicker';
+import { inGroup } from '../components/inGroup';
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
 import { formatMoney } from '../utils/money';
@@ -13,7 +15,7 @@ import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 import type { GameSummary } from '../api/types';
 
-export function GamesScreen() {
+export const GamesScreen = inGroup(function Games() {
   const { user, isAdmin } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { data, loading, error, refreshing, refetch } = useApiQuery<{ games: GameSummary[] }>(
@@ -44,6 +46,7 @@ export function GamesScreen() {
         ) : undefined
       }
     >
+      <GroupPicker />
       <View style={styles.list}>
         {loading && !data ? <LoadingView /> : null}
         {error && !data ? <ErrorNotice message={error} onRetry={refetch} /> : null}
@@ -154,7 +157,7 @@ export function GamesScreen() {
       ) : null}
     </Screen>
   );
-}
+});
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -167,7 +170,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   log: { marginTop: spacing(4) },
-  list: { marginTop: spacing(4), gap: spacing(3) },
+  list: { gap: spacing(3) },
   actions: { gap: spacing(2.5) },
   pressed: { opacity: 0.7 },
   gameCard: { gap: spacing(3) },

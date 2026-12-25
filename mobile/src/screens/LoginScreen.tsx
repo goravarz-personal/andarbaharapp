@@ -75,6 +75,13 @@ export function LoginScreen() {
         <Button label="Sign in" onPress={submit} loading={busy} />
       </Card>
 
+      <Button
+        label="New here? Create an account"
+        variant="ghost"
+        onPress={() => navigation.navigate('SignUp')}
+        style={styles.signUp}
+      />
+
       <InstallCard />
 
       {API_URL_IS_FIXED ? null : (
@@ -105,6 +112,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   card: { gap: 0 },
+  signUp: { marginTop: spacing(3) },
   error: {
     ...font.small,
     color: colors.loss,

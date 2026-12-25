@@ -1,89 +1,131 @@
-import { Router } from 'express';
-import type { User } from '@prisma/client';
+import { Router, type Request } from 'express';
+import type { Prisma, User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../lib/errors';
 import { generateTempPassword, hashPassword } from '../lib/password';
-import { requireAdmin, requireAuth, currentUser } from '../middleware/auth';
+import { requireAuth, currentUser } from '../middleware/auth';
+import { actorIn, currentGroup, requireAdmin, withGroup } from '../middleware/group';
 import { asyncHandler, validateBody } from '../middleware/validate';
 import { sensitiveLimiter } from '../middleware/rateLimit';
 import { createPlayerSchema, resetPasswordSchema, updatePlayerSchema } from '../types/schemas';
 import { logChange } from '../services/change.service';
-import { emptyToNull, pickAvatarColor, serializeUser } from '../services/user.service';
+import { activeMember, endMembership, lockGroup } from '../services/group.service';
+import { emptyToNull, pickAvatarColor, serializeUser, USERNAME_TAKEN } from '../services/user.service';
 import { getPlayerHistory, getLeaderboard, summarise } from '../services/stats.service';
 
 export const playersRouter = Router();
 
-playersRouter.use(requireAuth);
+playersRouter.use(requireAuth, withGroup);
+
+const memberInclude = (groupId: string) =>
+  ({
+    user: {
+      include: {
+        memberships: {
+          where: { leftAt: null, groupId: { not: groupId } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    },
+  }) satisfies Prisma.MembershipInclude;
+
+type Member = Prisma.MembershipGetPayload<{ include: ReturnType<typeof memberInclude> }>;
+
+/**
+ * Whether this group's admins may rename somebody or reset their password.
+ *
+ * An account opens every group its owner is in, and anybody can be an admin of
+ * a group they made up. So admins look after the logins they handed out, and
+ * only while those are used nowhere else; other people run their own.
+ */
+function isManagedHere({ groupId, user }: Member): boolean {
+  return user.managedByGroupId === groupId && !user.isSuperAdmin && user.memberships.length === 0;
+}
+
+function assertCanManageAccount(req: Request, member: Member): void {
+  if (currentUser(req).isSuperAdmin || isManagedHere(member)) return;
+  throw ApiError.forbidden(
+    `${member.user.displayName} looks after their own account. Only they or a SuperAdmin can change that.`,
+  );
+}
+
+function serializeMember(member: Member) {
+  return { ...serializeUser(member.user, member), canManageAccount: isManagedHere(member) };
+}
+
+/** Somebody who is in this group, or was: nobody else can be looked up from it. */
+async function findMember(req: Request): Promise<Member> {
+  const groupId = currentGroup(req).id;
+  const member = await prisma.membership.findUnique({
+    where: { groupId_userId: { groupId, userId: String(req.params.id) } },
+    include: memberInclude(groupId),
+  });
+  if (!member) throw ApiError.notFound('No such player.');
+  return member;
+}
 
 /**
  * What an edit actually changed, one line each. Contact details are named but
  * not quoted: the log is about who did what, not a second copy of the roster.
  */
-function describePlayerChanges(before: User, after: User): string[] {
+function describeAccountChanges(before: User, after: User): string[] {
   const lines: string[] = [];
   if (before.displayName !== after.displayName) {
     lines.push(`Renamed ${before.displayName} to ${after.displayName}`);
-  }
-  if (before.role !== after.role) {
-    lines.push(
-      after.role === 'ADMIN'
-        ? `Made ${after.displayName} an admin`
-        : `Removed ${after.displayName}'s admin access`,
-    );
-  }
-  if (before.isActive !== after.isActive) {
-    lines.push(`${after.isActive ? 'Reactivated' : 'Deactivated'} ${after.displayName}`);
   }
   if (before.phone !== after.phone) lines.push(`Changed ${after.displayName}'s mobile number`);
   if (before.email !== after.email) lines.push(`Changed ${after.displayName}'s email`);
   return lines;
 }
 
-/** Everyone can see the roster - that's the point of the shared ledger. */
+/** Everyone in the group can see its roster - that's the point of the shared ledger. */
 playersRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const includeInactive = req.query.includeInactive === 'true';
-    const users = await prisma.user.findMany({
-      where: includeInactive ? {} : { isActive: true },
-      orderBy: [{ isActive: 'desc' }, { displayName: 'asc' }],
+    const groupId = currentGroup(req).id;
+    const members = await prisma.membership.findMany({
+      where: { groupId, ...(req.query.includeInactive === 'true' ? {} : activeMember) },
+      include: memberInclude(groupId),
+      orderBy: { user: { displayName: 'asc' } },
     });
-    res.json({ players: users.map(serializeUser) });
+    const players = members.map(serializeMember);
+    res.json({
+      players: [
+        ...players.filter((player) => player.isActive),
+        ...players.filter((player) => !player.isActive),
+      ],
+    });
   }),
 );
 
 /** Roster ranked by lifetime net. */
 playersRouter.get(
   '/leaderboard',
-  asyncHandler(async (_req, res) => {
-    res.json({ leaderboard: await getLeaderboard() });
+  asyncHandler(async (req, res) => {
+    res.json({ leaderboard: await getLeaderboard(currentGroup(req).id) });
   }),
 );
 
 playersRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const id = String(req.params.id);
-    const user = await prisma.user.findUnique({ where: { id } });
-    if (!user) throw ApiError.notFound('No such player.');
-
-    const history = await getPlayerHistory(id);
-    res.json({ player: serializeUser(user), stats: summarise(history), history });
+    const member = await findMember(req);
+    const history = await getPlayerHistory(member.userId, member.groupId);
+    res.json({ player: serializeMember(member), stats: summarise(history), history });
   }),
 );
 
 playersRouter.get(
   '/:id/history',
   asyncHandler(async (req, res) => {
-    const id = String(req.params.id);
-    const exists = await prisma.user.findUnique({ where: { id }, select: { id: true } });
-    if (!exists) throw ApiError.notFound('No such player.');
-    const history = await getPlayerHistory(id);
+    const member = await findMember(req);
+    const history = await getPlayerHistory(member.userId, member.groupId);
     res.json({ history, stats: summarise(history) });
   }),
 );
 
-/** Add a player. Creates their login at the same time. */
+/** Add somebody new to the group. Creates their login at the same time. */
 playersRouter.post(
   '/',
   requireAdmin,
@@ -99,9 +141,11 @@ playersRouter.post(
       avatarColor?: string;
     };
 
+    const groupId = currentGroup(req).id;
+    const role = body.role ?? 'PLAYER';
     const username = body.username.toLowerCase();
     const existing = await prisma.user.findUnique({ where: { username } });
-    if (existing) throw ApiError.conflict('That username is already taken.');
+    if (existing) throw ApiError.conflict(USERNAME_TAKEN);
 
     // No password given means "hand them a temporary one" - returned once here
     // so the admin can pass it on, and flagged so they must change it.
@@ -117,30 +161,41 @@ playersRouter.post(
           email: emptyToNull(body.email) ?? null,
           phone: emptyToNull(body.phone) ?? null,
           passwordHash,
-          role: body.role ?? 'PLAYER',
           mustChangePassword: tempPassword !== null,
           avatarColor: body.avatarColor ?? pickAvatarColor(username),
+          managedByGroupId: groupId,
+          memberships: { create: { groupId, role } },
         },
       });
       await logChange(
         tx,
-        currentUser(req),
-        `Added ${created.displayName} to the roster${created.role === 'ADMIN' ? ' as an admin' : ''}`,
+        actorIn(req),
+        `Added ${created.displayName} to the roster${role === 'ADMIN' ? ' as an admin' : ''}`,
       );
       return created;
     });
 
-    res.status(201).json({ player: serializeUser(user), temporaryPassword: tempPassword });
+    res.status(201).json({
+      player: serializeUser(user, { role, leftAt: null }),
+      temporaryPassword: tempPassword,
+    });
   }),
 );
 
+/**
+ * Changing somebody's place in the group, or their details.
+ *
+ * isActive here means being in the group: false takes them out of it and true
+ * puts them back. Switching an account off altogether is a SuperAdmin's job.
+ */
 playersRouter.patch(
   '/:id',
   requireAdmin,
   validateBody(updatePlayerSchema),
   asyncHandler(async (req, res) => {
-    const id = String(req.params.id);
     const me = currentUser(req);
+    const member = await findMember(req);
+    const { groupId, userId } = member;
     const body = req.body as {
       displayName?: string;
       email?: string;
@@ -149,42 +204,73 @@ playersRouter.patch(
       isActive?: boolean;
       avatarColor?: string;
     };
+    const { role, isActive, ...details } = body;
+    const editsAccount = Object.values(details).some((value) => value !== undefined);
 
-    const target = await prisma.user.findUnique({ where: { id } });
-    if (!target) throw ApiError.notFound('No such player.');
-
-    // Guard rails so the group can't lock itself out of its own admin account.
-    if (target.id === me.id && body.role === 'PLAYER') {
+    if (editsAccount && userId !== me.id) assertCanManageAccount(req, member);
+    if (userId === me.id && role === 'PLAYER') {
       throw ApiError.badRequest('You cannot remove your own admin access.');
     }
-    if (target.id === me.id && body.isActive === false) {
-      throw ApiError.badRequest('You cannot deactivate your own account.');
+    if (userId === me.id && isActive === false) {
+      throw ApiError.badRequest('To go yourself, leave the group instead.');
     }
-    if ((body.role === 'PLAYER' || body.isActive === false) && target.role === 'ADMIN') {
-      const admins = await prisma.user.count({ where: { role: 'ADMIN', isActive: true } });
-      if (admins <= 1) throw ApiError.badRequest('There has to be at least one active admin.');
+    if (isActive && !member.user.isActive) {
+      throw ApiError.conflict('Their account is switched off. Ask a SuperAdmin to switch it on.');
+    }
+    if (isActive && member.leftAt && !me.isSuperAdmin && !isManagedHere(member)) {
+      throw ApiError.conflict(
+        `${member.user.displayName} looks after their own account. Invite them back instead.`,
+      );
     }
 
-    const user = await prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id },
-        data: {
-          displayName: body.displayName,
-          email: emptyToNull(body.email),
-          phone: emptyToNull(body.phone),
-          role: body.role,
-          isActive: body.isActive,
-          avatarColor: body.avatarColor,
-          // Deactivating someone should kick their app out immediately.
-          ...(body.isActive === false ? { tokenVersion: { increment: 1 } } : {}),
-        },
-      });
-      for (const summary of describePlayerChanges(target, updated)) {
-        await logChange(tx, me, summary);
+    await prisma.$transaction(async (tx) => {
+      const actor = actorIn(req);
+      await lockGroup(tx, groupId);
+
+      if (editsAccount) {
+        const updated = await tx.user.update({
+          where: { id: userId },
+          data: {
+            displayName: details.displayName,
+            email: emptyToNull(details.email),
+            phone: emptyToNull(details.phone),
+            avatarColor: details.avatarColor,
+          },
+        });
+        for (const summary of describeAccountChanges(member.user, updated)) {
+          await logChange(tx, actor, summary);
+        }
       }
-      return updated;
+      const name = details.displayName ?? member.user.displayName;
+
+      if (isActive && member.leftAt) {
+        await tx.membership.update({
+          where: { id: member.id },
+          data: { leftAt: null, joinedAt: new Date() },
+        });
+        await logChange(tx, actor, `Brought ${name} back into the group`);
+      }
+
+      if (role && role !== member.role && (isActive || !member.leftAt)) {
+        if (role === 'PLAYER') {
+          const others = await tx.membership.count({
+            where: { groupId, role: 'ADMIN', id: { not: member.id }, ...activeMember },
+          });
+          if (others === 0) throw ApiError.badRequest('There has to be at least one active admin.');
+        }
+        await tx.membership.update({ where: { id: member.id }, data: { role } });
+        await logChange(
+          tx,
+          actor,
+          role === 'ADMIN' ? `Made ${name} an admin` : `Removed ${name}'s admin access`,
+        );
+      }
+
+      if (isActive === false && !member.leftAt) {
+        await endMembership(tx, actor, userId, `Removed ${name} from the group`);
+      }
     });
-    res.json({ player: serializeUser(user) });
+    res.json({ player: serializeMember(await findMember(req)) });
   }),
 );
 
@@ -195,70 +281,68 @@ playersRouter.post(
   sensitiveLimiter,
   validateBody(resetPasswordSchema),
   asyncHandler(async (req, res) => {
-    const id = String(req.params.id);
+    const member = await findMember(req);
+    assertCanManageAccount(req, member);
     const body = req.body as { newPassword?: string };
-
-    const target = await prisma.user.findUnique({ where: { id } });
-    if (!target) throw ApiError.notFound('No such player.');
 
     const newPassword = body.newPassword ?? generateTempPassword();
     const passwordHash = await hashPassword(newPassword);
-    const user = await prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id },
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: member.userId },
         data: {
           passwordHash,
           mustChangePassword: !body.newPassword,
           tokenVersion: { increment: 1 },
         },
       });
-      await logChange(tx, currentUser(req), `Reset ${updated.displayName}'s password`);
-      return updated;
+      await logChange(tx, actorIn(req), `Reset ${member.user.displayName}'s password`);
     });
 
-    res.json({ player: serializeUser(user), password: newPassword });
+    res.json({ player: serializeMember(await findMember(req)), password: newPassword });
   }),
 );
 
 /**
- * Deleting a player would take their game history with them, so this only
- * removes people who have never sat at a table. Everyone else gets deactivated.
+ * Taking somebody off the roster. Anyone who has played keeps their nights on
+ * the books. A login this group handed out that was never used for anything is
+ * deleted outright, which frees up a mistyped username.
  */
 playersRouter.delete(
   '/:id',
   requireAdmin,
   asyncHandler(async (req, res) => {
-    const id = String(req.params.id);
-    const me = currentUser(req);
-    if (id === me.id) throw ApiError.badRequest('You cannot delete your own account.');
-
-    const target = await prisma.user.findUnique({
-      where: { id },
-      include: { _count: { select: { gameEntries: true } } },
-    });
-    if (!target) throw ApiError.notFound('No such player.');
-
-    if (target._count.gameEntries > 0) {
-      const user = await prisma.$transaction(async (tx) => {
-        const updated = await tx.user.update({
-          where: { id },
-          data: { isActive: false, tokenVersion: { increment: 1 } },
-        });
-        await logChange(tx, me, `Deactivated ${updated.displayName}`);
-        return updated;
-      });
-      res.json({
-        player: serializeUser(user),
-        deactivated: true,
-        message: 'This player has game history, so they were deactivated instead of deleted.',
-      });
-      return;
+    const member = await findMember(req);
+    const { groupId, userId } = member;
+    const name = member.user.displayName;
+    if (userId === currentUser(req).id) {
+      throw ApiError.badRequest('To go yourself, leave the group instead.');
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.user.delete({ where: { id } });
-      await logChange(tx, me, `Deleted ${target.displayName}, who had never played`);
+    const deleted = await prisma.$transaction(async (tx) => {
+      await lockGroup(tx, groupId);
+      const used = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { _count: { select: { gameEntries: true, createdGames: true, memberships: true } } },
+      });
+      const { gameEntries, createdGames, memberships } = used._count;
+      if (!isManagedHere(member) || gameEntries + createdGames > 0 || memberships > 1) {
+        await endMembership(tx, actorIn(req), userId, `Removed ${name} from the group`);
+        return false;
+      }
+      await tx.user.delete({ where: { id: userId } });
+      await logChange(tx, actorIn(req), `Deleted ${name}, who had never played`);
+      return true;
     });
-    res.json({ deleted: true });
+
+    if (deleted) {
+      res.json({ deleted: true });
+      return;
+    }
+    res.json({
+      player: serializeMember(await findMember(req)),
+      deactivated: true,
+      message: `${name} is out of the group. Any nights they played stay on the books.`,
+    });
   }),
 );

@@ -1,15 +1,21 @@
 import type { User } from '@prisma/client';
 
-/** The shape of a person as the app sees them - never includes the hash. */
-export function serializeUser(user: User) {
+/**
+ * The shape of a person as the app sees them - never includes the hash.
+ *
+ * Role and isActive are about one group: pass their place in it. Without one
+ * they are a player with no particular powers, and only the account counts.
+ */
+export function serializeUser(user: User, seat?: { role: string; leftAt: Date | null } | null) {
   return {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
     email: user.email,
     phone: user.phone,
-    role: user.role,
-    isActive: user.isActive,
+    role: seat?.role === 'ADMIN' ? ('ADMIN' as const) : ('PLAYER' as const),
+    isSuperAdmin: user.isSuperAdmin,
+    isActive: user.isActive && !seat?.leftAt,
     mustChangePassword: user.mustChangePassword,
     /**
      * Derived rather than stored: the app needs a number it can send a game
@@ -44,3 +50,7 @@ export function emptyToNull(value: string | undefined): string | null | undefine
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
 }
+
+/** What an admin sees on adding somebody whose username exists already. */
+export const USERNAME_TAKEN =
+  'That username is already taken. If it is theirs, invite them to the group instead.';

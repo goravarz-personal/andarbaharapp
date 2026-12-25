@@ -2,6 +2,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type RootStackParamList = {
   Login: undefined;
+  SignUp: undefined;
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
   GameDetail: { gameId: string };
   GameEditor: { gameId?: string };
@@ -23,6 +24,12 @@ export type RootStackParamList = {
   ManageRoster: undefined;
   /** Who changed what, and the nights that can be brought back. */
   ChangeLog: undefined;
+  /** Starting a group of your own. */
+  NewGroup: undefined;
+  /** One group: your standing in it, and everything there is to do there. */
+  GroupHome: undefined;
+  /** Every group and account, for whoever runs the app. */
+  SuperAdmin: undefined;
   /** The whole group's numbers. */
   GroupStats: undefined;
 };

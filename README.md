@@ -3,8 +3,9 @@
 A game-night ledger for iOS and Android. It keeps track of who played, what
 they put in, what they took out, who won, and what the night cost.
 
-Every player gets their own login and can see the whole ledger. An admin
-records the games and manages the group.
+Anybody can sign up, start a group and add their friends. Every player sees the
+whole ledger of each group they are in, and nothing of any other. A group's
+admins record its games and manage its roster.
 
 <p align="center">
   <img src="docs/screens/dashboard.png" width="24%" alt="Dashboard showing your record and recent nights" />
@@ -15,8 +16,16 @@ records the games and manages the group.
 
 ## What it does
 
+**Groups.** Whoever starts a group is its admin, and can make others admins too.
+The same person can be in several groups, an admin in some and a player in the
+rest; Home shows how they are doing in each and overall. New players get a login
+made for them. Somebody who has an account already is invited by username, and is
+in once they accept. If the last admin leaves, whoever has played the most nights
+takes over, and on a tie whoever joined first.
+
 **Games.** Open a night and it is just a date, a name and a room — and the
-name and the room fill themselves in, *Saturday-Regular* at the *Katte Room*.
+name and the room fill themselves in: *Saturday-Regular*, wherever the group
+played last.
 Nothing about the play is entered up front, because none of it has happened
 yet.
 
@@ -94,11 +103,14 @@ one way a WhatsApp link can use them, so "98765 43210" and "+91 98765 43210"
 become the same thing. Every player sees every game, the leaderboard, and their
 own history: nights played, win rate, lifetime net, best and worst nights.
 
-**Admin.** One account with full control: opens games and runs the table, adds
-players, renames anyone, promotes other admins, resets passwords, and deletes
-anything that was entered wrong. A deleted night can be brought back, and a
+**Admin.** Full control of one group: opens games and runs the table, adds
+players, promotes other admins, and deletes anything that was entered wrong. A deleted night can be brought back, and a
 change log says which admin changed what and when. Everyone else reads the ledger and changes
 nothing in it.
+
+**SuperAdmin.** Runs the whole app: can open any group as an admin, reset any
+password, switch accounts off, and make others SuperAdmins. The first one is the
+account named in `ADMIN_USERNAME`.
 
 **Group stats.** Everyone gets a page of the whole group's numbers, for all
 time, this year, or the last 90 or 30 days: chips bought, the average and
@@ -224,15 +236,16 @@ costs back, negated. That is the books being right, not wrong.
 
 ### Who can do what
 
-| | Player | Admin |
-| --- | --- | --- |
-| See every game, player, payment and the group stats | yes | yes |
-| Edit their own profile and password | yes | yes |
-| Open games, seat players, record buy-ins and cash-outs | no | yes |
-| Add and remove what the night cost | no | yes |
-| Rename anyone, reset passwords, change roles | no | yes |
-| Delete games and players, bring a deleted game back | no | yes |
-| See the change log | no | yes |
+| | Player | Admin of the group | SuperAdmin |
+| --- | --- | --- | --- |
+| See every game, player and stat in the group | yes | yes | any group |
+| Edit their own profile and password | yes | yes | yes |
+| Start a group, leave a group | yes | yes | yes |
+| Open games, seat players, record chips and costs | no | yes | any group |
+| Add, invite and remove players, change roles, rename the group | no | yes | any group |
+| Rename players and reset passwords | no | logins the group made | anyone |
+| Delete games, bring them back, see the change log | no | yes | any group |
+| See all groups and accounts, switch accounts off | no | no | yes |
 
 A few rules are deliberate rather than incidental:
 
@@ -252,14 +265,20 @@ A few rules are deliberate rather than incidental:
 - **Nobody uses the app without a mobile number on file.** It is the one thing
   the night's summary cannot be sent without, so it is asked for as a wall
   rather than a prompt.
-- **The last active admin cannot be demoted or deactivated**, so the group
-  cannot lock itself out.
+- **A group always has an admin** while there is anybody in it. The last one
+  cannot be demoted, and when they leave somebody takes over.
+- **An admin can only reset the password of a login their group handed out**, and
+  only while that person is in no other group. An account opens every group its
+  owner is in, so otherwise anybody could start a group, invite somebody and take
+  their account over.
+- **Nobody is put in a group unasked** once they have an account, because its
+  members can see each other's numbers.
 - **Deleting a game only marks it.** It drops out of every list and every number,
   and an admin can bring it back exactly as it was.
 - **Every admin change to a game or the roster is written down**, in the same
   transaction as the change itself.
-- **Deleting a player who has played deactivates them instead**, so past games
-  stay intact.
+- **Removing a player who has played keeps their nights**, so past games stay
+  intact.
 - **Changing a password, resetting one, or deactivating an account retires the
   existing sign-in tokens.**
 - **Failed sign-ins are rate limited** — ten per IP per fifteen minutes, with
@@ -269,7 +288,7 @@ A few rules are deliberate rather than incidental:
 ## Development
 
 ```bash
-npm test           # 88 tests: the night's arithmetic and the API end to end
+npm test           # 111 tests: the night's arithmetic and the API end to end
 npm run typecheck  # both halves
 npm run server     # API with reload on save
 npm run mobile     # Expo dev server
@@ -286,14 +305,26 @@ splitting a cost between players, history and statistics.
 ### API
 
 All routes live under `/api` and need `Authorization: Bearer <token>` except
-`/api/health` and `/api/auth/login`.
+`/api/health`, `/api/auth/login` and `/api/auth/signup`. The roster, games, stats
+and change log are about one group, named by the `X-Group-Id` header; without it,
+the group you joined first. A game's own routes go by the group it belongs to.
 
 | Method | Route | |
 | --- | --- | --- |
 | `POST` | `/auth/login` | Sign in |
-| `GET` `PATCH` | `/auth/me` | Your account |
+| `POST` | `/auth/signup` | Make an account |
+| `GET` `PATCH` | `/auth/me` | Your account and groups |
 | `POST` | `/auth/change-password` | Returns a fresh token |
-| `GET` | `/dashboard` | Home screen figures |
+| `GET` | `/home` | Your stats in each group, and invitations |
+| `GET` `POST` | `/groups` | Yours · start one |
+| `PATCH` | `/groups/:id` | Rename (admin) |
+| `POST` | `/groups/:id/leave` | Leave |
+| `GET` `POST` `DELETE` | `/groups/:id/invitations[/:invitationId]` | Who is invited · invite · take back (admin) |
+| `POST` | `/invitations/:id/accept` `/decline` | Answer one |
+| `GET` | `/admin/groups` `/admin/users` | Everything, `?q=` to search (SuperAdmin) |
+| `PATCH` | `/admin/users/:id` | Switch off, make SuperAdmin (SuperAdmin) |
+| `POST` | `/admin/users/:id/reset-password` | SuperAdmin |
+| `GET` | `/dashboard` | One group's figures |
 | `GET` | `/stats` | The whole group's numbers, `?from=` to narrow |
 | `GET` `POST` | `/players` | Roster · add (admin) |
 | `GET` | `/players/leaderboard` | Ranked by lifetime net |

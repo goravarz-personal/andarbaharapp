@@ -11,6 +11,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
   config: {
     screens: {
       Login: 'login',
+      SignUp: 'signup',
       Tabs: {
         screens: {
           Home: '',
@@ -29,6 +30,9 @@ export const linking: LinkingOptions<RootStackParamList> = {
       ManageRoster: 'roster',
       ChangeLog: 'changes',
       GroupStats: 'stats',
+      NewGroup: 'group/new',
+      GroupHome: 'group',
+      SuperAdmin: 'superadmin',
       ChangePassword: 'password',
       AddPhone: 'phone',
       ShareNight: 'games/:gameId/share',
