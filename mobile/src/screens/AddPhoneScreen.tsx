@@ -82,8 +82,8 @@ export function AddPhoneScreen() {
       </Card>
 
       <Text style={styles.privacy}>
-        Only the others on the roster can see it, the same as your name. It is used for the game
-        night messages and nothing else.
+        Only people in a group with you can see it. It is used for the game night messages and
+        nothing else.
       </Text>
 
       {forced ? (

@@ -16,6 +16,8 @@ import {
   StatTile,
 } from '../components';
 import { StatsTrends } from '../components/StatsTrends';
+import { GroupPicker } from '../components/GroupPicker';
+import { inGroup } from '../components/inGroup';
 import { useApiQuery } from '../state/useApiQuery';
 import { formatMoney } from '../utils/money';
 import { formatDate, plural } from '../utils/date';
@@ -43,7 +45,7 @@ const SORTS: Record<Sort, (row: GroupPlayerStats) => number> = {
 };
 
 /** The whole group's numbers. */
-export function GroupStatsScreen() {
+export const GroupStatsScreen = inGroup(function GroupStats() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [period, setPeriod] = useState<Period>('ALL');
   const [view, setView] = useState<Breakdown>('PLAYERS');
@@ -65,6 +67,7 @@ export function GroupStatsScreen() {
 
   return (
     <Screen onRefresh={refetch} refreshing={refreshing}>
+      <GroupPicker />
       <SegmentedControl<Period>
         value={period}
         onChange={setPeriod}
@@ -231,7 +234,7 @@ export function GroupStatsScreen() {
       )}
     </Screen>
   );
-}
+});
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (

@@ -63,6 +63,24 @@ export const createPlayerSchema = z.object({
   avatarColor: z.string().trim().max(20).optional(),
 });
 
+/** Signing yourself up: the same details an admin would give, and a password. */
+export const signupSchema = createPlayerSchema
+  .pick({ username: true, displayName: true, phone: true })
+  .extend({ password: z.string().min(6, 'Password must be at least 6 characters.') });
+
+export const groupSchema = z.object({
+  name: z.string().trim().min(1, 'Give the group a name.').max(60, 'Keep it under 60 characters.'),
+});
+
+export const inviteSchema = z.object({
+  username: z.string().trim().min(1, 'Type their username.').max(30),
+});
+
+export const updateAccountSchema = z.object({
+  isActive: z.boolean().optional(),
+  isSuperAdmin: z.boolean().optional(),
+});
+
 export const updatePlayerSchema = z.object({
   displayName: z.string().trim().min(1).max(60).optional(),
   email: z.string().trim().email('Enter a valid email.').optional().or(z.literal('')),

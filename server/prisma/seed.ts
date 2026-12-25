@@ -17,7 +17,6 @@ async function upsertUser(params: {
   username: string;
   displayName: string;
   password: string;
-  role?: 'ADMIN' | 'PLAYER';
   mustChangePassword?: boolean;
 }) {
   const passwordHash = await hashPassword(params.password);
@@ -25,14 +24,12 @@ async function upsertUser(params: {
     where: { username: params.username },
     update: {
       displayName: params.displayName,
-      role: params.role ?? 'PLAYER',
       isActive: true,
     },
     create: {
       username: params.username,
       displayName: params.displayName,
       passwordHash,
-      role: params.role ?? 'PLAYER',
       mustChangePassword: params.mustChangePassword ?? false,
       avatarColor: pickAvatarColor(params.username),
     },
@@ -59,6 +56,19 @@ async function seedDemo(adminId: string) {
     (typeof people)[number],
   ];
 
+  const group = await prisma.group.create({
+    data: {
+      name: 'Katte Room Regulars',
+      memberships: {
+        create: [
+          { userId: adminId, role: 'ADMIN' },
+          ...people.map((person) => ({ userId: person.id })),
+        ],
+      },
+      manages: { connect: people.map((person) => ({ id: person.id })) },
+    },
+  });
+
   const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
   const evening = (base: Date, hours: number) =>
     new Date(base.getTime() + hours * 60 * 60 * 1000);
@@ -69,6 +79,7 @@ async function seedDemo(adminId: string) {
   // won the most.
   const gameOne = await prisma.game.create({
     data: {
+      groupId: group.id,
       playedOn: twoWeeksAgo,
       title: 'Saturday-Regular',
       location: 'Katte Room',
@@ -148,6 +159,7 @@ async function seedDemo(adminId: string) {
   const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   const gameTwo = await prisma.game.create({
     data: {
+      groupId: group.id,
       playedOn: threeDaysAgo,
       title: 'Wednesday-Regular',
       location: 'Katte Room',
@@ -206,19 +218,19 @@ async function seedDemo(adminId: string) {
 async function main() {
   const admin = await prisma.user.upsert({
     where: { username: env.admin.username.toLowerCase() },
-    update: { role: 'ADMIN', isActive: true },
+    update: { isSuperAdmin: true, isActive: true },
     create: {
       username: env.admin.username.toLowerCase(),
       displayName: env.admin.displayName,
       passwordHash: await hashPassword(env.admin.password),
-      role: 'ADMIN',
+      isSuperAdmin: true,
       // Default credentials must be changed on first sign-in.
       mustChangePassword: env.admin.password === 'admin123',
       avatarColor: pickAvatarColor(env.admin.username),
     },
   });
 
-  console.log(`Admin ready: ${admin.username}`);
+  console.log(`SuperAdmin ready: ${admin.username}`);
   if (env.admin.password === 'admin123') {
     console.log('  Password is the default "admin123" - the app will ask you to change it on first sign-in.');
   }

@@ -1,4 +1,9 @@
 import type {
+  AdminAccount,
+  AdminGroup,
+  Home,
+  MyGroup,
+  SentInvitation,
   ChangePage,
   DeletedGame,
   GroupStats,
@@ -35,22 +40,27 @@ export class ApiError extends Error {
   }
 }
 
+/** What signing in or up hands back. */
+interface Session {
+  token: string;
+  user: Player;
+  groups: MyGroup[];
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
 }
 
-/** Talks to one AndarBahar server as one signed-in person. */
+/** Talks to one AndarBahar server as one signed-in person, about one group. */
 export class ApiClient {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string | null = null,
+    /** Which group the roster, the games and the stats are for. */
+    private readonly groupId: string | null = null,
   ) {}
-
-  withToken(token: string | null): ApiClient {
-    return new ApiClient(this.baseUrl, token);
-  }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const url = `${this.baseUrl.replace(/\/$/, '')}${path}`;
@@ -62,6 +72,7 @@ export class ApiClient {
         headers: {
           'Content-Type': 'application/json',
           ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+          ...(this.groupId ? { 'X-Group-Id': this.groupId } : {}),
         },
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: options.signal,
@@ -96,14 +107,18 @@ export class ApiClient {
   // --- auth ---------------------------------------------------------------
 
   login(username: string, password: string) {
-    return this.request<{ token: string; user: Player }>('/auth/login', {
+    return this.request<Session>('/auth/login', {
       method: 'POST',
       body: { username, password },
     });
   }
 
+  signUp(body: { username: string; displayName: string; phone: string; password: string }) {
+    return this.request<Session>('/auth/signup', { method: 'POST', body });
+  }
+
   me(signal?: AbortSignal) {
-    return this.request<{ user: Player; stats: PlayerStats }>('/auth/me', { signal });
+    return this.request<{ user: Player; groups: MyGroup[]; stats: PlayerStats }>('/auth/me', { signal });
   }
 
   updateMe(body: { displayName?: string; email?: string; phone?: string }) {
@@ -121,7 +136,75 @@ export class ApiClient {
     return this.request<{ ok: boolean; currency: string }>('/health');
   }
 
-  // --- dashboard ----------------------------------------------------------
+  // --- groups -------------------------------------------------------------
+
+  /** Every group you are in and how you are doing in each. */
+  home() {
+    return this.request<Home>('/home');
+  }
+
+  createGroup(name: string) {
+    return this.request<{ group: MyGroup }>('/groups', { method: 'POST', body: { name } });
+  }
+
+  renameGroup(id: string, name: string) {
+    return this.request<{ group: MyGroup }>(`/groups/${id}`, { method: 'PATCH', body: { name } });
+  }
+
+  /** Leaving. Says who took over, if that left the group without an admin. */
+  leaveGroup(id: string) {
+    return this.request<{ left: true; newAdmin: { id: string; displayName: string } | null }>(
+      `/groups/${id}/leave`,
+      { method: 'POST' },
+    );
+  }
+
+  sentInvitations(groupId: string) {
+    return this.request<{ invitations: SentInvitation[] }>(`/groups/${groupId}/invitations`);
+  }
+
+  invite(groupId: string, username: string) {
+    return this.request<{ invited: { username: string; displayName: string } }>(
+      `/groups/${groupId}/invitations`,
+      { method: 'POST', body: { username } },
+    );
+  }
+
+  withdrawInvitation(groupId: string, invitationId: string) {
+    return this.request<{ deleted: boolean }>(`/groups/${groupId}/invitations/${invitationId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  answerInvitation(id: string, answer: 'accept' | 'decline') {
+    return this.request<unknown>(`/invitations/${id}/${answer}`, { method: 'POST' });
+  }
+
+  // --- running the whole app (SuperAdmin) ---------------------------------
+
+  adminGroups(query: string) {
+    return this.request<{ total: number; groups: AdminGroup[] }>(
+      `/admin/groups?q=${encodeURIComponent(query)}`,
+    );
+  }
+
+  adminAccounts(query: string) {
+    return this.request<{ total: number; users: AdminAccount[] }>(
+      `/admin/users?q=${encodeURIComponent(query)}`,
+    );
+  }
+
+  updateAccount(id: string, body: { isActive?: boolean; isSuperAdmin?: boolean }) {
+    return this.request<{ user: AdminAccount }>(`/admin/users/${id}`, { method: 'PATCH', body });
+  }
+
+  resetAccountPassword(id: string) {
+    return this.request<{ password: string }>(`/admin/users/${id}/reset-password`, {
+      method: 'POST',
+    });
+  }
+
+  // --- one group's numbers ------------------------------------------------
 
   dashboard() {
     return this.request<Dashboard>('/dashboard');
@@ -187,8 +270,8 @@ export class ApiClient {
 
   // --- games --------------------------------------------------------------
 
-  games(params: { playerId?: string } = {}) {
-    const suffix = params.playerId ? `?playerId=${encodeURIComponent(params.playerId)}` : '';
+  games(params: { limit?: number } = {}) {
+    const suffix = params.limit ? `?limit=${params.limit}` : '';
     return this.request<{ games: GameSummary[] }>(`/games${suffix}`);
   }
 

@@ -2,6 +2,31 @@
 
 export type Role = 'ADMIN' | 'PLAYER';
 
+export interface GroupRef {
+  id: string;
+  name: string;
+}
+
+/** A group you are in, and what you are in it. */
+export interface MyGroup extends GroupRef {
+  role: Role;
+}
+
+/** Somebody asking you to join their group. */
+export interface Invitation {
+  id: string;
+  group: GroupRef;
+  invitedBy: string;
+  createdAt: string;
+}
+
+/** Somebody asked to join yours, who has not answered yet. */
+export interface SentInvitation {
+  id: string;
+  user: { username: string; displayName: string; avatarColor: string | null };
+  createdAt: string;
+}
+
 /** What the night spent money on. Dinner is the common case. */
 export const EXPENSE_TYPES = [
   'DINNER',
@@ -30,8 +55,14 @@ export interface Player {
   displayName: string;
   email: string | null;
   phone: string | null;
+  /** Their role in the group they were looked up in. */
   role: Role;
+  /** Runs the whole app, and can act as an admin of any group. */
+  isSuperAdmin: boolean;
+  /** In the group, with an account that works. */
   isActive: boolean;
+  /** On a roster: whether this group's admins may rename them or reset their password. */
+  canManageAccount?: boolean;
   mustChangePassword: boolean;
   /** No number on file. The app asks for one before letting them in. */
   mustAddPhone: boolean;
@@ -130,6 +161,9 @@ export interface GameSummary {
 
 export interface Game {
   id: string;
+  group: GroupRef;
+  /** Whether you are an admin of the group it belongs to. */
+  canManage: boolean;
   playedOn: string;
   title: string | null;
   location: string | null;
@@ -188,6 +222,41 @@ export interface Dashboard {
   stats: PlayerStats;
   totals: { games: number; players: number };
   recentGames: GameSummary[];
+}
+
+/** How you are doing in one of your groups. */
+export interface GroupStanding extends MyGroup {
+  stats: PlayerStats;
+  totals: { games: number; players: number };
+  /** Your place by winnings. Null until you have finished a night there. */
+  rank: number | null;
+}
+
+export interface Home {
+  /** Every group you are in, added together. */
+  stats: PlayerStats;
+  groups: GroupStanding[];
+  invitations: Invitation[];
+  recentGames: Array<GameSummary & { group: GroupRef }>;
+}
+
+/** What a SuperAdmin sees of a group from the outside. */
+export interface AdminGroup extends GroupRef {
+  createdAt: string;
+  players: number;
+  games: number;
+  admins: string[];
+}
+
+export interface AdminAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarColor: string | null;
+  isActive: boolean;
+  isSuperAdmin: boolean;
+  createdAt: string;
+  groups: MyGroup[];
 }
 
 /** One player across every finished night in the period. */

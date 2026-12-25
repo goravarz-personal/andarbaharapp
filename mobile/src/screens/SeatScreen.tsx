@@ -34,7 +34,7 @@ import type { Game, GamePlayerLine } from '../api/types';
 export function SeatScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Seat'>>();
   const navigation = useNavigation();
-  const { api, isAdmin } = useAuth();
+  const { api } = useAuth();
   const { gameId, seatId } = route.params;
 
   const { data, loading, error, refreshing, refetch, setData } = useApiQuery<{ game: Game }>(
@@ -43,6 +43,7 @@ export function SeatScreen() {
   );
 
   const game = data?.game;
+  const isAdmin = game?.canManage ?? false;
   const seat = game?.players.find((player) => player.id === seatId) ?? null;
   const ended = game?.endedAt != null;
   const canEdit = isAdmin && !ended;

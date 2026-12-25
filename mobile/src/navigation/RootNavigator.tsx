@@ -11,6 +11,10 @@ import { linking } from './linking';
 import type { RootStackParamList, TabParamList } from './types';
 
 import { LoginScreen } from '../screens/LoginScreen';
+import { SignUpScreen } from '../screens/SignUpScreen';
+import { NewGroupScreen } from '../screens/NewGroupScreen';
+import { GroupHomeScreen } from '../screens/GroupHomeScreen';
+import { SuperAdminScreen } from '../screens/SuperAdminScreen';
 import { ServerSettingsScreen } from '../screens/ServerSettingsScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { GamesScreen } from '../screens/GamesScreen';
@@ -122,6 +126,7 @@ export function RootNavigator() {
         {status === 'signedOut' ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="SignUp" component={SignUpScreen} options={{ title: 'Create an account' }} />
             <Stack.Screen
               name="ServerSettings"
               component={ServerSettingsScreen}
@@ -157,6 +162,9 @@ export function RootNavigator() {
             <Stack.Screen name="ManageRoster" component={ManageRosterScreen} options={{ title: 'Roster' }} />
             <Stack.Screen name="ChangeLog" component={ChangeLogScreen} options={{ title: 'Change log' }} />
             <Stack.Screen name="GroupStats" component={GroupStatsScreen} options={{ title: 'Group stats' }} />
+            <Stack.Screen name="NewGroup" component={NewGroupScreen} options={{ title: 'Start a group' }} />
+            <Stack.Screen name="GroupHome" component={GroupHomeScreen} options={{ title: 'Group' }} />
+            <Stack.Screen name="SuperAdmin" component={SuperAdminScreen} options={{ title: 'SuperAdmin' }} />
             <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change password' }} />
             <Stack.Screen name="AddPhone" component={AddPhoneScreen} options={{ title: 'Your mobile number' }} />
             <Stack.Screen name="ShareNight" component={ShareNightScreen} options={{ title: 'Send the summary' }} />

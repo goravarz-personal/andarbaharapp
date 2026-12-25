@@ -113,10 +113,14 @@ leaving the table.
 > without one, and will not let them past it. Fill it in when you add them and
 > they never see that screen. An Indian number can go in without the +91.
 
-Everyone can see every game and every player's record. Only admins can open a
-game, seat players, record buy-ins and cash-outs, or change any number — for
-everyone else the app is read-only. If you want someone else to be able to run
-a night, open **Players** → **Manage the roster** → **Make admin**.
+The first thing to do is start a group, from **Home**. Everyone in it can see
+its games and its players' records, and nobody outside it can. Only its admins
+can open a night or change anything; to share that, open **Players** → **Manage
+the roster** → **Make admin**.
+
+Anybody with the link can sign up and start a group of their own. Your `admin`
+account is the SuperAdmin: under **You** → **All groups and accounts** it can open
+any group, reset any password and switch accounts off.
 
 ---
 

@@ -9,7 +9,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ApiClient, ApiError } from '../api/client';
-import type { Player } from '../api/types';
+import type { GroupRef, MyGroup, Player } from '../api/types';
 import { guessApiUrl } from './apiUrl';
 import { STORAGE_KEYS, clearStored, getStored, setStored } from './storage';
 
@@ -38,9 +38,19 @@ interface AuthValue {
   user: Player | null;
   apiUrl: string;
   api: ApiClient;
+  /** The groups they are in. */
+  groups: MyGroup[];
+  /** The one the Games, Players and stats screens are showing. Null if they are in none. */
+  group: GroupRef | null;
+  /** Switches those screens to another group. */
+  openGroup: (group: GroupRef) => void;
+  /** Takes on a fresher list of groups than the one from signing in. */
+  setGroups: (groups: MyGroup[]) => void;
+  /** Whether they can change things in the current group. */
   isAdmin: boolean;
   mustAddPhone: boolean;
   signIn: (username: string, password: string) => Promise<void>;
+  signUp: (details: Parameters<ApiClient['signUp']>[0]) => Promise<void>;
   signOut: () => Promise<void>;
   setApiUrl: (url: string) => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -58,7 +68,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [apiUrl, setApiUrlState] = useState<string>(guessApiUrl());
 
-  const api = useMemo(() => new ApiClient(apiUrl, token), [apiUrl, token]);
+  const [groups, setGroups] = useState<MyGroup[]>([]);
+  const [picked, setPicked] = useState<GroupRef | null>(null);
+
+  // Their own list wins, so a new name shows up and a group they have left goes
+  // away. A SuperAdmin can also be looking at one they are not in.
+  const mine = groups.find((candidate) => candidate.id === picked?.id);
+  const group: GroupRef | null = mine ?? (user?.isSuperAdmin && picked?.name ? picked : groups[0] ?? null);
+  const isAdmin =
+    group !== null &&
+    (user?.isSuperAdmin === true || groups.find(({ id }) => id === group.id)?.role === 'ADMIN');
+
+  const groupId = group?.id ?? null;
+  const api = useMemo(() => new ApiClient(apiUrl, token, groupId), [apiUrl, token, groupId]);
+
+  const openGroup = useCallback((next: GroupRef) => {
+    setPicked({ id: next.id, name: next.name });
+    void setStored(STORAGE_KEYS.groupId, next.id);
+  }, []);
 
   // Restore the previous session on launch. A server that is asleep or out of
   // reach says nothing about whether somebody is signed in, so only a definite
@@ -80,9 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelRestore.current = cancel;
 
     (async () => {
-      const [storedUrl, storedToken] = await Promise.all([
+      const [storedUrl, storedToken, storedGroupId] = await Promise.all([
         getStored(STORAGE_KEYS.apiUrl),
         getStored(STORAGE_KEYS.token),
+        getStored(STORAGE_KEYS.groupId),
       ]);
       if (cancelled) return;
 
@@ -107,6 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (cancelled) return;
           setToken(storedToken);
           setUser(response.user);
+          setGroups(response.groups ?? []);
+          // Only the id is kept; the name comes from the list of groups.
+          if (storedGroupId) setPicked({ id: storedGroupId, name: '' });
           return settle('signedIn');
         } catch (error) {
           if (cancelled) return;
@@ -140,21 +171,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
   }, []);
 
+  const begin = useCallback(async (session: Awaited<ReturnType<ApiClient['login']>>) => {
+    await setStored(STORAGE_KEYS.token, session.token);
+    setToken(session.token);
+    setUser(session.user);
+    setGroups(session.groups ?? []);
+    setStatus('signedIn');
+  }, []);
+
   const signIn = useCallback(
-    async (username: string, password: string) => {
-      const response = await new ApiClient(apiUrl, null).login(username, password);
-      await setStored(STORAGE_KEYS.token, response.token);
-      setToken(response.token);
-      setUser(response.user);
-      setStatus('signedIn');
-    },
-    [apiUrl],
+    async (username: string, password: string) =>
+      begin(await new ApiClient(apiUrl).login(username, password)),
+    [apiUrl, begin],
+  );
+
+  const signUp = useCallback(
+    async (details: Parameters<ApiClient['signUp']>[0]) =>
+      begin(await new ApiClient(apiUrl).signUp(details)),
+    [apiUrl, begin],
   );
 
   const signOut = useCallback(async () => {
-    await clearStored(STORAGE_KEYS.token);
+    await Promise.all([clearStored(STORAGE_KEYS.token), clearStored(STORAGE_KEYS.groupId)]);
     setToken(null);
     setUser(null);
+    setGroups([]);
+    setPicked(null);
     setStatus('signedOut');
   }, []);
 
@@ -168,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.me();
       setUser(response.user);
+      setGroups(response.groups ?? []);
     } catch (error) {
       if (error instanceof ApiError && error.isAuthError) await signOut();
     }
@@ -187,15 +230,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       apiUrl,
       api,
-      isAdmin: user?.role === 'ADMIN',
+      groups,
+      group,
+      openGroup,
+      setGroups,
+      isAdmin,
       mustAddPhone: user?.mustAddPhone ?? false,
       signIn,
+      signUp,
       signOut,
       setApiUrl,
       refreshUser,
       applyNewToken,
     }),
-    [status, waitingForServer, stopWaiting, user, apiUrl, api, signIn, signOut, setApiUrl, refreshUser, applyNewToken],
+    [status, waitingForServer, stopWaiting, user, apiUrl, api, groups, group, openGroup, isAdmin, signIn, signUp, signOut, setApiUrl, refreshUser, applyNewToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

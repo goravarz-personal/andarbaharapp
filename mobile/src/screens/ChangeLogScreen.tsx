@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { Button, Card, ErrorNotice, LoadingView, SectionHeader } from '../components';
+import { inGroup } from '../components/inGroup';
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
 import { formatDate, formatTime, plural } from '../utils/date';
@@ -10,7 +11,7 @@ import { colors, font, spacing } from '../theme';
 import type { ChangePage, DeletedGame } from '../api/types';
 
 /** Admin-only: the nights that can be brought back, and who changed what. */
-export function ChangeLogScreen() {
+export const ChangeLogScreen = inGroup(function ChangeLog() {
   const { api } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const { data, loading, error, refreshing, refetch, setData } = useApiQuery<{
@@ -117,7 +118,7 @@ export function ChangeLogScreen() {
       ) : null}
     </Screen>
   );
-}
+});
 
 const styles = StyleSheet.create({
   deleted: {

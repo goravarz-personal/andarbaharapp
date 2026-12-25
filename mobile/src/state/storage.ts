@@ -65,4 +65,6 @@ export async function clearStored(key: string): Promise<void> {
 export const STORAGE_KEYS = {
   token: 'aadarbahar.token',
   apiUrl: 'aadarbahar.apiUrl',
+  /** The group last looked at. */
+  groupId: 'aadarbahar.groupId',
 } as const;

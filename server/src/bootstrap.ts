@@ -7,9 +7,9 @@ import { pickAvatarColor } from './services/user.service';
  * Runs once at startup.
  *
  * Hosted deployments have no convenient shell, so the very first boot has to
- * leave behind an account somebody can actually sign in with. This creates the
- * admin if the database is empty and otherwise leaves everything alone - it
- * never touches an existing account's password.
+ * leave behind an account somebody can actually sign in with, and that account
+ * runs the app: it is the SuperAdmin. An account that already exists never has
+ * its password touched.
  */
 export async function ensureAdminExists(): Promise<void> {
   const existing = await prisma.user.findUnique({
@@ -17,7 +17,7 @@ export async function ensureAdminExists(): Promise<void> {
     select: { id: true },
   });
 
-  if (existing) return;
+  if (existing) return ensureSuperAdminExists();
 
   const usingDefaultPassword = env.admin.password === 'admin123';
 
@@ -26,7 +26,7 @@ export async function ensureAdminExists(): Promise<void> {
       username: env.admin.username,
       displayName: env.admin.displayName,
       passwordHash: await hashPassword(env.admin.password),
-      role: 'ADMIN',
+      isSuperAdmin: true,
       // A password that came from a default, rather than one the operator
       // chose, must not survive the first sign-in.
       mustChangePassword: usingDefaultPassword,
@@ -41,6 +41,31 @@ export async function ensureAdminExists(): Promise<void> {
         'Sign in now and change it - the app will insist.',
     );
   }
+}
+
+/**
+ * Settles who the SuperAdmin is, once, for a database from before there was
+ * one: the account named in ADMIN_USERNAME, or the longest-standing admin if
+ * that one has been switched off. After that it is managed in the app.
+ */
+async function ensureSuperAdminExists(): Promise<void> {
+  const already = await prisma.user.count({ where: { isSuperAdmin: true } });
+  if (already > 0) return;
+
+  const chosen =
+    (await prisma.user.findFirst({ where: { username: env.admin.username, isActive: true } })) ??
+    // Nothing has written this column since groups arrived, so it can only be
+    // somebody who was an admin back when there was one group.
+    (await prisma.user.findFirst({
+      where: { role: 'ADMIN', isActive: true },
+      orderBy: { createdAt: 'asc' },
+    }));
+  if (!chosen) {
+    console.warn('WARNING: nobody is a SuperAdmin, and there is no active admin to make one.');
+    return;
+  }
+  await prisma.user.update({ where: { id: chosen.id }, data: { isSuperAdmin: true } });
+  console.log(`"${chosen.username}" is now the SuperAdmin.`);
 }
 
 /** Fails fast and loudly if the database is unreachable. */

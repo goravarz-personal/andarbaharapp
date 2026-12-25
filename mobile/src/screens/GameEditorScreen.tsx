@@ -5,12 +5,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Screen } from '../components/Screen';
 import { Button, Card, ErrorNotice, LoadingView, TextField } from '../components';
 import { useAuth } from '../state/AuthContext';
+import { useUsualPlace } from '../state/useUsualPlace';
 import { fromDateInput, formatDate, shiftDays, toDateInput, todayInput } from '../utils/date';
 import { colors, font, radius, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 import { confirm, notify } from '../utils/dialog';
 
-const DEFAULT_LOCATION = 'Katte Room';
 
 /** "Saturday-Regular" - what the nights are actually called. */
 function defaultTitleFor(dateInput: string): string {
@@ -36,8 +36,9 @@ export function GameEditorScreen() {
 
   const [playedOn, setPlayedOn] = useState(todayInput());
   const [title, setTitle] = useState(() => defaultTitleFor(todayInput()));
-  const [location, setLocation] = useState(DEFAULT_LOCATION);
+  const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
+  useUsualPlace(setLocation, !isEditing);
   /** Once the name has been typed over, stop following the date. */
   const [titleEdited, setTitleEdited] = useState(false);
 
@@ -178,7 +179,7 @@ export function GameEditorScreen() {
           label="Where"
           value={location}
           onChangeText={setLocation}
-          placeholder={DEFAULT_LOCATION}
+          placeholder="Katte Room"
         />
         <TextField
           label="Notes (optional)"

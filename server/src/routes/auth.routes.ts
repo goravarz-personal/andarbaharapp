@@ -1,16 +1,63 @@
 import { Router } from 'express';
+import type { User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../lib/errors';
 import { signToken } from '../lib/jwt';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { requireAuth, currentUser } from '../middleware/auth';
 import { asyncHandler, validateBody } from '../middleware/validate';
-import { loginLimiter, sensitiveLimiter } from '../middleware/rateLimit';
-import { changePasswordSchema, loginSchema, updateMeSchema } from '../types/schemas';
-import { emptyToNull, serializeUser } from '../services/user.service';
-import { getPlayerStats } from '../services/stats.service';
+import { loginLimiter, sensitiveLimiter, signupLimiter } from '../middleware/rateLimit';
+import { changePasswordSchema, loginSchema, signupSchema, updateMeSchema } from '../types/schemas';
+import { emptyToNull, pickAvatarColor, serializeUser } from '../services/user.service';
+import { getMyGroups } from '../services/group.service';
+import { getOwnStats } from '../services/stats.service';
 
 export const authRouter = Router();
+
+/**
+ * Whoever is signed in, and the groups they are in. Role is their role in the
+ * first of those, which is the only one older versions of the app know about.
+ */
+async function whoAmI(user: User) {
+  const groups = await getMyGroups(user.id);
+  const role = user.isSuperAdmin ? 'ADMIN' : (groups[0]?.role ?? 'PLAYER');
+  return { user: serializeUser(user, { role, leftAt: null }), groups };
+}
+
+const tokenFor = (user: User) => signToken({ sub: user.id, tokenVersion: user.tokenVersion });
+
+/** Anybody can make an account. It is in no group until they start or join one. */
+authRouter.post(
+  '/signup',
+  signupLimiter,
+  validateBody(signupSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as {
+      username: string;
+      displayName: string;
+      phone?: string;
+      password: string;
+    };
+    const username = body.username.toLowerCase();
+    const taken = await prisma.user.findUnique({ where: { username } });
+    if (taken) {
+      throw new ApiError(409, 'That username is already taken.', 'conflict', {
+        username: 'Somebody has this one already.',
+      });
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        username,
+        displayName: body.displayName,
+        phone: emptyToNull(body.phone) ?? null,
+        passwordHash: await hashPassword(body.password),
+        avatarColor: pickAvatarColor(username),
+      },
+    });
+    res.status(201).json({ token: tokenFor(user), ...(await whoAmI(user)) });
+  }),
+);
 
 authRouter.post(
   '/login',
@@ -27,10 +74,9 @@ authRouter.post(
     const invalid = ApiError.unauthorized('Wrong username or password.');
     if (!user) throw invalid;
     if (!(await verifyPassword(password, user.passwordHash))) throw invalid;
-    if (!user.isActive) throw ApiError.forbidden('This account has been deactivated. Ask the admin.');
+    if (!user.isActive) throw ApiError.forbidden('This account has been deactivated. Ask whoever runs the app.');
 
-    const token = signToken({ sub: user.id, role: user.role, tokenVersion: user.tokenVersion });
-    res.json({ token, user: serializeUser(user) });
+    res.json({ token: tokenFor(user), ...(await whoAmI(user)) });
   }),
 );
 
@@ -41,9 +87,9 @@ authRouter.get(
     const me = currentUser(req);
     const [user, stats] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: me.id } }),
-      getPlayerStats(me.id),
+      getOwnStats(me.id),
     ]);
-    res.json({ user: serializeUser(user), stats });
+    res.json({ ...(await whoAmI(user)), stats });
   }),
 );
 
@@ -69,7 +115,7 @@ authRouter.patch(
         avatarColor: body.avatarColor,
       },
     });
-    res.json({ user: serializeUser(user) });
+    res.json(await whoAmI(user));
   }),
 );
 
@@ -102,8 +148,8 @@ authRouter.post(
     });
 
     res.json({
-      user: serializeUser(updated),
-      token: signToken({ sub: updated.id, role: updated.role, tokenVersion: updated.tokenVersion }),
+      ...(await whoAmI(updated)),
+      token: tokenFor(updated),
     });
   }),
 );

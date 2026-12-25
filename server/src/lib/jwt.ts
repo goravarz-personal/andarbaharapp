@@ -4,7 +4,6 @@ import { ApiError } from './errors';
 
 export interface TokenPayload {
   sub: string;
-  role: string;
   tokenVersion: number;
 }
 
@@ -22,7 +21,6 @@ export function verifyToken(token: string): TokenPayload {
     }
     return {
       sub: String(decoded.sub),
-      role: String((decoded as Record<string, unknown>).role ?? 'PLAYER'),
       tokenVersion: Number((decoded as Record<string, unknown>).tokenVersion ?? 0),
     };
   } catch {

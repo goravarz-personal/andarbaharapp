@@ -15,6 +15,8 @@ import {
   Money,
   SegmentedControl,
 } from '../components';
+import { GroupPicker } from '../components/GroupPicker';
+import { inGroup } from '../components/inGroup';
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
 import { formatMoney } from '../utils/money';
@@ -25,7 +27,7 @@ import type { LeaderboardRow } from '../api/types';
 
 type Sort = 'NET' | 'GAMES' | 'NAME';
 
-export function PlayersScreen() {
+export const PlayersScreen = inGroup(function Players() {
   const { user, isAdmin } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [sort, setSort] = useState<Sort>('NET');
@@ -58,6 +60,7 @@ export function PlayersScreen() {
         ) : undefined
       }
     >
+      <GroupPicker />
       <SegmentedControl<Sort>
         value={sort}
         onChange={setSort}
@@ -127,7 +130,7 @@ export function PlayersScreen() {
       ) : null}
     </Screen>
   );
-}
+});
 
 const styles = StyleSheet.create({
   spaced: { marginTop: spacing(4) },
