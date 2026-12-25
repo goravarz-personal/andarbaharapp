@@ -289,6 +289,30 @@ the built `mobile/dist` folder anywhere static.
 
 ---
 
+## Going back to one group
+
+The change that brought in groups also changed the database, so undoing it takes
+the old code **and** a script. Pick a moment when nobody is recording a game.
+
+1. **Take a backup.** On Neon, create a branch of the database: it is a full
+   copy. Ideally take one just before merging the change as well.
+2. **Put the old code back.** On GitHub, open the pull request that added groups,
+   press **Revert**, and merge the pull request that makes. Wait until Render says
+   both services are live.
+3. **Run the script straight away.** Run
+   [`server/prisma/rollback/20261225120000_groups.sql`](server/prisma/rollback/20261225120000_groups.sql)
+   against the database, all of it at once:
+   `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/prisma/rollback/20261225120000_groups.sql`.
+   Until it has run, the old app shows every group's games mixed together and
+   cannot start a night. The revert does not have to have kept the file: take it
+   from the original pull request.
+
+Do 2 before 3. The new server adds groups back every time it starts.
+
+The first group keeps everything, including nights played since. Every other
+group is deleted, along with accounts that were never in the first one. Anyone
+who left the first group is deactivated, and SuperAdmins become admins.
+
 ## Real iPhone and Android apps
 
 The home-screen install covers most of what a native app gives you, for
