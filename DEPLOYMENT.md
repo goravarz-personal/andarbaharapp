@@ -196,9 +196,22 @@ read-only.
 by itself. Your friends get the new version next time they open it — no
 reinstall, no app store.
 
-**Backups.** Neon keeps point-in-time history on the free plan, so a mistake is
-recoverable. For your own copy, the Neon dashboard has an export option. Worth
-doing occasionally once there is real money history in it.
+<a id="backups"></a>
+**Backups.** The server makes them by itself: before each new version touches
+the database, before it undoes or restores anything, and once a day while it is
+awake. It keeps the last 7 daily ones and the last 10 others. They sit in the
+same database, in schemas called `backup_…`, and their names are in the
+`aadarbahar-api` log on Render each time it starts.
+
+To put one back, open `aadarbahar-api` → **Environment** on Render, add
+`RESTORE_BACKUP` with the backup's name, and save. The server restarts, backs up
+what is there now, and replaces it with that backup. It does this once, but
+remove the setting afterwards. The log says `Restored …`, or `NOT RESTORED` and
+why; a backup only fits the version of the database it was taken from.
+
+These undo a bad change or a mistake. They would not survive losing the database
+itself. For that, Neon keeps a short history of its own, and its dashboard has an
+export option for a copy of your own.
 
 **Getting rid of the sleeping.** On the Render dashboard, open `aadarbahar-api`
 → **Settings** → **Instance Type** → **Starter ($7/month)**. Nothing else
@@ -291,71 +304,31 @@ the built `mobile/dist` folder anywhere static.
 
 ## Going back to one group
 
-The change that brought in groups also changed the database, so undoing it takes
-the old code **and** a script. Pick a moment when nobody is recording a game.
-
-1. **Take a backup.** On Neon, create a branch of the database: it is a full
-   copy. Ideally take one just before merging the change as well.
-2. **Put the old code back.** On GitHub, open the pull request that added groups,
-   press **Revert**, and merge the pull request that makes. Wait until Render says
-   both services are live.
-3. **Run the script straight away.** Run
-   [`server/prisma/rollback/20261225120000_groups.sql`](server/prisma/rollback/20261225120000_groups.sql)
-   against the database, all of it at once:
-   `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/prisma/rollback/20261225120000_groups.sql`.
-   Until it has run, the old app shows every group's games mixed together and
-   cannot start a night. The revert does not have to have kept the file: take it
-   from the original pull request.
-
-Do 2 before 3. The new server adds groups back every time it starts.
-
-The first group keeps everything, including nights played since. Every other
-group is deleted, along with accounts that were never in the first one. Anyone
-who left the first group is deactivated, and SuperAdmins become admins.
-
-## Real iPhone and Android apps
-
-The home-screen install covers most of what a native app gives you, for
-nothing. The same code also builds as real native apps.
-
-Every pull request that touches `mobile/` runs the **Phone apps** workflow. It
-builds the Android app, opens it on an emulator against a throwaway server with
-demo data, and signs in. The copy that points at your real server is attached to
-the run as `AndarBahar-android`. Start the workflow by hand from GitHub's Actions
-tab to check the iPhone app the same way, on a simulator.
-
-That Android file is signed with the public test key every React Native project
-shares. It is fine for trying the app on your own phone. Use a build from
-Expo's service, below, for the one you give to everybody, because a phone will
-only update an app from a file signed with the same key.
-
-### Builds to hand out
-
-These use [Expo's build service](https://expo.dev/pricing), which has a free
-plan and keeps the signing keys for you. From the `mobile` folder:
+The change that brought in groups also changed the database, so the code from
+before it cannot simply be put back: buy-ins and new games would fail. The
+server undoes the database part itself, **as long as the version you go back to
+still has the backup code** (`server/src/prepare.ts`). GitHub's own **Revert**
+button and Render's **Rollback** would remove that too, so do not use them for
+this change. Do this instead, where `BEFORE` is the last commit before the merge
+and `MERGE` is the merge itself:
 
 ```bash
-npx eas-cli@latest login
-npx eas-cli@latest init
-npx eas-cli@latest build --profile preview --platform android     # an APK and a link to send
-npx eas-cli@latest build --profile production --platform ios --auto-submit   # to TestFlight
+git checkout -b one-group-again MERGE
+git rm -rq . && git checkout BEFORE -- .
+git checkout MERGE -- server/package.json server/src/index.ts server/src/prepare.ts \
+  server/src/services/backup.service.ts server/tests/backup.test.ts
+git commit -m "Go back to one group"
 ```
 
-`eas init` adds a project id to `app.json`; commit it. The server address is set
-in `eas.json`, so change it there if the API moves.
+Merge that branch at a time when nobody is playing. As the server starts it
+takes a backup and then runs the undo script. The first group keeps everything,
+including nights played since the merge. **Every other group and its games are
+deleted**, and so is every account that was never in the first group. Anyone who
+had left the first group is switched off.
 
-- **iPhone** needs the Apple Developer Program, $99 a year. There is no free way
-  to put an app on other people's iPhones. TestFlight builds expire after 90
-  days, so upload a fresh one before then.
-- **Android** needs nothing to send an APK around. A Play Store account is $25
-  once, and a new personal account has to run a test with 12 people for 14 days
-  before it can publish.
+To have it *exactly* as it was before the merge instead, losing the nights since
+then as well, also restore the backup taken at the merge (see
+[Backups](#backups)), once the older version is running.
 
-### Before a public store listing
-
-- Both stores restrict gambling apps. This is a private ledger: nobody bets,
-  pays or gets paid in it. The review notes should say so, and it could still
-  be refused.
-- Both want a privacy policy at a public address, since the app keeps names and
-  phone numbers.
-- Reviewers need a demo sign-in, and the server awake when they use it.
+If the undo was ever missed, run
+`server/prisma/rollback/20261225120000_groups.sql` in Neon's SQL editor.
