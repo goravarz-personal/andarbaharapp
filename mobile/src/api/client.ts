@@ -113,7 +113,7 @@ export class ApiClient {
     });
   }
 
-  signUp(body: { username: string; displayName: string; phone: string; password: string }) {
+  signUp(body: { username: string; displayName: string; phone?: string; password: string }) {
     return this.request<Session>('/auth/signup', { method: 'POST', body });
   }
 
@@ -129,6 +129,14 @@ export class ApiClient {
     return this.request<{ user: Player; token: string }>('/auth/change-password', {
       method: 'POST',
       body: { currentPassword, newPassword },
+    });
+  }
+
+  /** For good. The password is asked for again so a borrowed phone cannot do it. */
+  deleteAccount(password: string) {
+    return this.request<{ deleted: boolean }>('/auth/delete-account', {
+      method: 'POST',
+      body: { password },
     });
   }
 

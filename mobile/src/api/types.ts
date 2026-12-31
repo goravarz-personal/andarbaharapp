@@ -64,7 +64,7 @@ export interface Player {
   /** On a roster: whether this group's admins may rename them or reset their password. */
   canManageAccount?: boolean;
   mustChangePassword: boolean;
-  /** No number on file. The app asks for one before letting them in. */
+  /** No number on file. The app asks for one, once, and takes no for an answer. */
   mustAddPhone: boolean;
   avatarColor: string | null;
   createdAt: string;

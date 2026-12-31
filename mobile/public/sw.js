@@ -55,6 +55,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
+  // The privacy policy and the like are pages of their own, not the app. Kept
+  // out of the cache, or one of them would open in place of the app offline.
+  if (url.pathname.endsWith('.html')) return;
+
   // Navigations: try the network so a deployed update is picked up, and fall
   // back to the cached shell when there is no signal.
   if (request.mode === 'navigate') {

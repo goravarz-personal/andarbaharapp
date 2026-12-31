@@ -7,7 +7,14 @@ import { hashPassword, verifyPassword } from '../lib/password';
 import { requireAuth, currentUser } from '../middleware/auth';
 import { asyncHandler, validateBody } from '../middleware/validate';
 import { loginLimiter, sensitiveLimiter, signupLimiter } from '../middleware/rateLimit';
-import { changePasswordSchema, loginSchema, signupSchema, updateMeSchema } from '../types/schemas';
+import {
+  changePasswordSchema,
+  deleteAccountSchema,
+  loginSchema,
+  signupSchema,
+  updateMeSchema,
+} from '../types/schemas';
+import { deleteAccount } from '../services/account.service';
 import { emptyToNull, pickAvatarColor, serializeUser } from '../services/user.service';
 import { getMyGroups } from '../services/group.service';
 import { getOwnStats } from '../services/stats.service';
@@ -151,5 +158,30 @@ authRouter.post(
       ...(await whoAmI(updated)),
       token: tokenFor(updated),
     });
+  }),
+);
+
+/** Deleting your own account. Asks for the password again, as it cannot be undone. */
+authRouter.post(
+  '/delete-account',
+  requireAuth,
+  sensitiveLimiter,
+  validateBody(deleteAccountSchema),
+  asyncHandler(async (req, res) => {
+    const me = currentUser(req);
+    const { password } = req.body as { password: string };
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
+    if (!(await verifyPassword(password, user.passwordHash))) {
+      throw ApiError.badRequest('That password is not right.');
+    }
+    // Somebody has to be able to run the app.
+    if (user.isSuperAdmin) {
+      throw ApiError.conflict(
+        'You run the whole app. Make somebody else a SuperAdmin, then ask them to remove that from you first.',
+      );
+    }
+    await deleteAccount(me);
+    res.json({ deleted: true });
   }),
 );

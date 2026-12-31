@@ -67,4 +67,6 @@ export const STORAGE_KEYS = {
   apiUrl: 'aadarbahar.apiUrl',
   /** The group last looked at. */
   groupId: 'aadarbahar.groupId',
+  /** Who has said they would rather not give a mobile number. */
+  noPhoneFor: 'aadarbahar.noPhoneFor',
 } as const;

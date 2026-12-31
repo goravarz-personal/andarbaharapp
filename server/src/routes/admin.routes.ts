@@ -7,6 +7,7 @@ import { currentUser, requireAuth, requireSuperAdmin } from '../middleware/auth'
 import { asyncHandler, validateBody } from '../middleware/validate';
 import { updateAccountSchema } from '../types/schemas';
 import { logChange } from '../services/change.service';
+import { isDeletedAccount, notDeletedAccount } from '../services/account.service';
 import { activeMember, ensureGroupHasAdmin, lockGroup } from '../services/group.service';
 
 /**
@@ -87,12 +88,13 @@ adminRouter.get(
     const contains = searchFor(req.query.q);
     const where: Prisma.UserWhereInput = contains
       ? {
+          ...notDeletedAccount,
           OR: [
             { username: { contains, mode: 'insensitive' } },
             { displayName: { contains, mode: 'insensitive' } },
           ],
         }
-      : {};
+      : notDeletedAccount;
     const [total, users] = await Promise.all([
       prisma.user.count({ where }),
       prisma.user.findMany({
@@ -118,7 +120,7 @@ adminRouter.patch(
     // Whoever does this keeps their own access, so there is always a SuperAdmin.
     if (id === me.id) throw ApiError.badRequest('You cannot change your own SuperAdmin account.');
     const target = await prisma.user.findUnique({ where: { id }, include: accountInclude });
-    if (!target) throw ApiError.notFound('No such account.');
+    if (!target || isDeletedAccount(target)) throw ApiError.notFound('No such account.');
 
     const user = await prisma.$transaction(async (tx) => {
       // Always in the same order, so two of these cannot wait on each other.
@@ -157,7 +159,7 @@ adminRouter.post(
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
     const target = await prisma.user.findUnique({ where: { id }, include: accountInclude });
-    if (!target) throw ApiError.notFound('No such account.');
+    if (!target || isDeletedAccount(target)) throw ApiError.notFound('No such account.');
 
     const password = generateTempPassword();
     const passwordHash = await hashPassword(password);

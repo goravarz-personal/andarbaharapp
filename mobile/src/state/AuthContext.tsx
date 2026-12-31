@@ -48,7 +48,10 @@ interface AuthValue {
   setGroups: (groups: MyGroup[]) => void;
   /** Whether they can change things in the current group. */
   isAdmin: boolean;
+  /** Should be asked for a mobile number: there is none, and they have not said no. */
   mustAddPhone: boolean;
+  /** Carries on without a number, and does not ask again on this device. */
+  skipPhone: () => void;
   signIn: (username: string, password: string) => Promise<void>;
   signUp: (details: Parameters<ApiClient['signUp']>[0]) => Promise<void>;
   signOut: () => Promise<void>;
@@ -69,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [apiUrl, setApiUrlState] = useState<string>(guessApiUrl());
 
   const [groups, setGroups] = useState<MyGroup[]>([]);
+  const [noPhoneFor, setNoPhoneFor] = useState<string | null>(null);
   const [picked, setPicked] = useState<GroupRef | null>(null);
 
   // Their own list wins, so a new name shows up and a group they have left goes
@@ -107,15 +111,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelRestore.current = cancel;
 
     (async () => {
-      const [storedUrl, storedToken, storedGroupId] = await Promise.all([
+      const [storedUrl, storedToken, storedGroupId, storedNoPhoneFor] = await Promise.all([
         getStored(STORAGE_KEYS.apiUrl),
         getStored(STORAGE_KEYS.token),
         getStored(STORAGE_KEYS.groupId),
+        getStored(STORAGE_KEYS.noPhoneFor),
       ]);
       if (cancelled) return;
 
       const url = storedUrl ?? guessApiUrl();
       setApiUrlState(url);
+      setNoPhoneFor(storedNoPhoneFor);
 
       const settle = (next: Status) => {
         clearTimeout(sayingSo);
@@ -179,6 +185,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedIn');
   }, []);
 
+  const skipPhoneFor = useCallback((userId: string) => {
+    setNoPhoneFor(userId);
+    void setStored(STORAGE_KEYS.noPhoneFor, userId);
+  }, []);
+
   const signIn = useCallback(
     async (username: string, password: string) =>
       begin(await new ApiClient(apiUrl).login(username, password)),
@@ -186,9 +197,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (details: Parameters<ApiClient['signUp']>[0]) =>
-      begin(await new ApiClient(apiUrl).signUp(details)),
-    [apiUrl, begin],
+    async (details: Parameters<ApiClient['signUp']>[0]) => {
+      const session = await new ApiClient(apiUrl).signUp(details);
+      // They were just asked, on the form.
+      if (!details.phone) skipPhoneFor(session.user.id);
+      await begin(session);
+    },
+    [apiUrl, begin, skipPhoneFor],
   );
 
   const signOut = useCallback(async () => {
@@ -235,7 +250,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openGroup,
       setGroups,
       isAdmin,
-      mustAddPhone: user?.mustAddPhone ?? false,
+      mustAddPhone: user !== null && user.mustAddPhone && noPhoneFor !== user.id,
+      skipPhone: () => {
+        if (user) skipPhoneFor(user.id);
+      },
       signIn,
       signUp,
       signOut,
@@ -243,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshUser,
       applyNewToken,
     }),
-    [status, waitingForServer, stopWaiting, user, apiUrl, api, groups, group, openGroup, isAdmin, signIn, signUp, signOut, setApiUrl, refreshUser, applyNewToken],
+    [status, waitingForServer, stopWaiting, user, apiUrl, api, groups, group, openGroup, isAdmin, noPhoneFor, skipPhoneFor, signIn, signUp, signOut, setApiUrl, refreshUser, applyNewToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
