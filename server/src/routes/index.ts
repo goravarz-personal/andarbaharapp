@@ -7,6 +7,7 @@ import { groupsRouter, invitationsRouter } from './groups.routes';
 import { adminRouter } from './admin.routes';
 import { requireAuth, currentUser } from '../middleware/auth';
 import { currentGroup, withGroup } from '../middleware/group';
+import { noteActivity } from '../lib/activity';
 import { asyncHandler } from '../middleware/validate';
 import { getDashboard, getGroupStats, getHome } from '../services/stats.service';
 import { env } from '../lib/env';
@@ -17,6 +18,9 @@ export const apiRouter = Router();
 apiRouter.get('/health', (_req, res) => {
   res.json({ ok: true, currency: env.currency, time: new Date().toISOString() });
 });
+
+// Everything below is somebody using the app; the health check above is not.
+apiRouter.use(noteActivity);
 
 /** Every group somebody is in, and how they are doing in each. */
 apiRouter.get(

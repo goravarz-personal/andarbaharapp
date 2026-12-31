@@ -4,7 +4,7 @@ This walks you through getting the app onto the internet so you can send your
 friends a link. No command line, no servers to look after.
 
 **Time:** about 20 minutes, most of it waiting for things to build.
-**Cost:** nothing. Paying $7/month later removes the one annoyance (below).
+**Cost:** nothing.
 
 ---
 
@@ -18,12 +18,11 @@ Three pieces, each free:
 | **API** | The rules — the ledger and the arithmetic | Render |
 | **App** | What your friends actually open | Render |
 
-The app and the API are kept separate on purpose. On the free plan the API
-falls asleep when nobody has used it for 15 minutes, and takes 30–60 seconds to
-wake up. Because the app is a separate, always-awake piece, it still opens
-instantly and shows a loading state while the API stretches. If that trade
-annoys you, upgrading the API to Render's $7/month plan removes it entirely and
-changes nothing else.
+The app and the API are kept separate on purpose. On the free plan Render puts
+an API to sleep after 15 minutes without a visitor, and it takes about a minute
+to wake up. This one [visits itself](#staying-awake) to stay awake, except at quiet
+times of the day. When it does have to wake up, and because the app is a
+separate piece it opens instantly even then, and says what it is waiting for.
 
 ---
 
@@ -198,8 +197,8 @@ reinstall, no app store.
 
 <a id="backups"></a>
 **Backups.** The server makes them by itself: before each new version touches
-the database, before it undoes or restores anything, and once a day while it is
-awake. It keeps the last 7 daily ones and the last 10 others. They sit in the
+the database, before it undoes or restores anything, and once a day if anybody
+has used the app. It keeps the last 7 daily ones and the last 10 others. They sit in the
 same database, in schemas called `backup_…`, and their names are in the
 `aadarbahar-api` log on Render each time it starts.
 
@@ -213,9 +212,28 @@ These undo a bad change or a mistake. They would not survive losing the database
 itself. For that, Neon keeps a short history of its own, and its dashboard has an
 export option for a copy of your own.
 
-**Getting rid of the sleeping.** On the Render dashboard, open `aadarbahar-api`
-→ **Settings** → **Instance Type** → **Starter ($7/month)**. Nothing else
-changes. The app half stays free either way.
+<a id="staying-awake"></a>
+**Staying awake.** The API visits its own public address every 5 minutes, so
+Render does not put it to sleep. To save Render's free hours it stops doing that
+at quiet times, in India time: **4am to 6am and 11am to 8pm**. Whoever opens the
+app then, after 15 minutes without anybody else, waits about a minute.
+
+A sleeping server cannot wake itself, so the **Wake the server** job on GitHub
+does it, starting about half an hour before 6am and 8pm. To change the hours,
+change them in both `server/src/lib/keepAwake.ts` and
+`.github/workflows/wake-server.yml`.
+
+- **GitHub switches the job off after 60 days without any change to the
+  repository.** If the app is slow at 8pm again, open **Actions** → **Wake the
+  server** on GitHub and choose **Enable workflow**. The same page has **Run
+  workflow**, to wake the server by hand.
+- Render gives each workspace 750 free hours a month, and this uses about 450,
+  plus any daytime use. Another free web service in the same workspace shares
+  them, and if they run out Render switches the API off until the next month.
+  The app half is a static site and uses none.
+- Render may restart a free server whenever it likes, and does not like free
+  servers being kept awake. To be rid of both, and of the quiet hours, open
+  `aadarbahar-api` → **Settings** → **Instance Type** → **Starter ($7/month)**.
 
 **If you stop paying attention to it.** Neon suspends a database that has had
 no queries for a long stretch on the free plan, but the data stays. It wakes up
@@ -226,7 +244,7 @@ on the next request.
 ## When something is wrong
 
 **"Could not reach the server" when signing in.**
-The API is probably still waking up — wait a minute and try again. If it
+The API is probably waking up — wait a minute and try again. If it
 persists, open `https://aadarbahar-api.onrender.com/api/health` in a browser.
 You should see `{"ok":true,...}`. If you see an error instead, go to the Render
 dashboard, open `aadarbahar-api`, and read the **Logs** tab — the message there
