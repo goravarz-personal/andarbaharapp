@@ -44,6 +44,16 @@ export function buildNightSummary(game: Game): string {
   ranked.forEach((player, index) => {
     const net = player.net === null ? 'still in' : formatMoney(player.net, { signed: true });
     lines.push(`${index + 1}. ${player.displayName} — ${net}`);
+    // Winnings stay whole; what the player paid sits under them.
+    if (player.effectiveNet !== null && player.expenseShare > 0) {
+      const other = player.expenseShare - player.dinnerShare;
+      if (player.dinnerShare > 0) {
+        lines.push(`   \u{1f357} Winner pays for chicken dinner: ${formatMoney(player.dinnerShare)}`);
+      }
+      if (other > 0) lines.push(`   Share of other costs: ${formatMoney(other)}`);
+      const label = player.isWinner ? 'Effective winning' : 'After costs';
+      lines.push(`   ${label}: ${formatMoney(player.effectiveNet, { signed: true })}`);
+    }
   });
 
   if (game.totals.expenses > 0) {

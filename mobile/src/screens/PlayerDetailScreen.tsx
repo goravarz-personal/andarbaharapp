@@ -18,7 +18,7 @@ import {
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
 import { formatMoney } from '../utils/money';
-import { formatDate } from '../utils/date';
+import { formatDate, plural } from '../utils/date';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 import type { HistoryRow, Player, PlayerStats } from '../api/types';
@@ -68,7 +68,7 @@ export function PlayerDetailScreen() {
       <SectionHeader title={isMe ? 'Your record' : 'Record'} />
       <View style={styles.tiles}>
         <StatTile
-          label="Lifetime"
+          label="Winnings"
           value={formatMoney(stats.netProfit, { signed: true })}
           tone={stats.netProfit > 0 ? 'win' : stats.netProfit < 0 ? 'loss' : 'neutral'}
         />
@@ -87,6 +87,17 @@ export function PlayerDetailScreen() {
           tone={stats.worstGame < 0 ? 'loss' : 'neutral'}
         />
         <StatTile label="Average" value={formatMoney(stats.averageNet, { signed: true })} />
+      </View>
+      <View style={[styles.tiles, styles.tilesSecond]}>
+        <StatTile
+          label="Paid for dinner"
+          value={formatMoney(stats.totalDinnerPaid)}
+          caption={
+            stats.dinnersCarried > 0
+              ? `Over ${plural(stats.dinnersCarried, 'night')} won. Not taken off winnings`
+              : 'Whoever wins the most pays'
+          }
+        />
       </View>
 
       <SectionHeader title="Playing history" />
@@ -113,9 +124,10 @@ export function PlayerDetailScreen() {
                   </Text>
                   {row.isWinner ? <Ionicons name="trophy" size={12} color={colors.gold} /> : null}
                 </View>
-                <Text style={styles.historyMeta} numberOfLines={1}>
+                <Text style={styles.historyMeta} numberOfLines={2}>
                   {formatDate(row.playedOn)} · in {formatMoney(row.buyIn)} · out{' '}
                   {formatMoney(row.cashOut)}
+                  {row.dinnerShare > 0 ? ` · paid ${formatMoney(row.dinnerShare)} for dinner` : ''}
                 </Text>
               </View>
               <Money value={row.net} signed size="heading" />

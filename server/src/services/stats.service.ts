@@ -20,6 +20,10 @@ export interface PlayerStats {
   bestGame: number;
   worstGame: number;
   averageNet: number;
+  /** What they have paid for dinner on nights they won the most. Not taken off any winnings. */
+  totalDinnerPaid: number;
+  /** How many nights that was. */
+  dinnersCarried: number;
   lastPlayedOn: string | null;
 }
 
@@ -31,11 +35,14 @@ export interface PlayerHistoryRow {
   playerCount: number;
   buyIn: number;
   cashOut: number;
-  /** Before the night's costs came off. */
+  /** The same as `net`, for older apps. */
   tableNet: number;
   expenseShare: number;
+  dinnerShare: number;
+  /** Winnings: cash-out less buy-ins, with no costs taken off. */
   net: number;
-  /** Finished ahead once the costs were taken off. */
+  effectiveNet: number;
+  /** Finished ahead at the table. */
   isWinner: boolean;
   isTopWinner: boolean;
 }
@@ -45,7 +52,7 @@ function historyRow(
   game: GameWithRelations,
   line: PlayerLedgerLine | undefined,
 ): PlayerHistoryRow | null {
-  if (!line || line.net === null || line.tableNet === null || line.cashOut === null) return null;
+  if (!line || line.net === null || line.effectiveNet === null || line.cashOut === null) return null;
   return {
     gameId: game.id,
     playedOn: game.playedOn.toISOString(),
@@ -54,9 +61,11 @@ function historyRow(
     playerCount: game.players.length,
     buyIn: line.buyIn,
     cashOut: line.cashOut,
-    tableNet: line.tableNet,
+    tableNet: line.net,
     expenseShare: line.expenseShare,
+    dinnerShare: line.dinnerShare,
     net: line.net,
+    effectiveNet: line.effectiveNet,
     isWinner: line.isWinner,
     isTopWinner: line.isTopWinner,
   };
@@ -120,6 +129,8 @@ export function summarise(rows: PlayerHistoryRow[]): PlayerStats {
     bestGame: nets.length === 0 ? 0 : Math.max(...nets),
     worstGame: nets.length === 0 ? 0 : Math.min(...nets),
     averageNet: gamesPlayed === 0 ? 0 : Math.round(sum(nets) / gamesPlayed),
+    totalDinnerPaid: sum(rows.map((row) => row.dinnerShare)),
+    dinnersCarried: rows.filter((row) => row.dinnerShare > 0).length,
     lastPlayedOn: rows[0]?.playedOn ?? null,
   };
 }
@@ -144,7 +155,7 @@ export function winStreaks(rows: Array<{ isWinner: boolean }>) {
   return { currentStreak: lastLoss === -1 ? rows.length : lastLoss, longestStreak };
 }
 
-/** Everyone in a group ranked by lifetime net, for the leaderboard screen. */
+/** Everyone in a group ranked by lifetime winnings, for the leaderboard screen. */
 export async function getLeaderboard(groupId: string) {
   const [memberships, games] = await Promise.all([
     prisma.membership.findMany({
@@ -307,7 +318,6 @@ export async function getGroupStats(groupId: string, from?: Date) {
       rows: PlayerHistoryRow[];
       buyInCount: number;
       rebuys: number;
-      dinnersCarried: number;
     }
   >();
   for (const { game, ledger } of finished) {
@@ -320,19 +330,17 @@ export async function getGroupStats(groupId: string, from?: Date) {
         rows: [],
         buyInCount: 0,
         rebuys: 0,
-        dinnersCarried: 0,
       };
       person.rows.push(row);
       person.buyInCount += line.buyInCount;
       // The first trip is sitting down; only the ones after it are going back.
       person.rebuys += Math.max(0, line.buyInCount - 1);
-      if (line.isTopWinner && ledger.totals.dinner > 0) person.dinnersCarried += 1;
       people.set(seat.userId, person);
     }
   }
 
   const players = [...people.values()]
-    .map(({ user, rows, buyInCount, rebuys, dinnersCarried }) => {
+    .map(({ user, rows, buyInCount, rebuys }) => {
       const stats = summarise(rows);
       return {
         ...user,
@@ -341,7 +349,6 @@ export async function getGroupStats(groupId: string, from?: Date) {
         rebuys,
         averageBuyIn: Math.round(stats.totalBuyIn / rows.length),
         totalExpenseShare: sum(rows.map((row) => row.expenseShare)),
-        dinnersCarried,
         ...winStreaks(rows),
       };
     })

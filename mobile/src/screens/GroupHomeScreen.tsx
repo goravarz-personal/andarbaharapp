@@ -97,7 +97,7 @@ export const GroupHomeScreen = inGroup(function GroupHome() {
           <SectionHeader title="Your record here" />
           <View style={styles.tiles}>
             <StatTile
-              label="Net"
+              label="Winnings"
               value={formatMoney(stats.netProfit, { signed: true })}
               tone={stats.netProfit > 0 ? 'win' : stats.netProfit < 0 ? 'loss' : 'neutral'}
             />

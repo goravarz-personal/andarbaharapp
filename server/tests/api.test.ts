@@ -407,7 +407,9 @@ describe('games', () => {
     const meeraRow = result.players.find((p: { userId: string }) => p.userId === meera.id);
     // Meera won the most, so the whole 600 is hers - including Ravi's starters.
     expect(meeraRow.expenseShare).toBe(rs(600));
-    expect(meeraRow.net).toBe(rs(100));
+    expect(meeraRow.net).toBe(rs(700));
+    expect(meeraRow.dinnerShare).toBe(rs(600));
+    expect(meeraRow.effectiveNet).toBe(rs(100));
     expect(a.playerCount).toBe(1);
 
     // And she owes Ravi for the starters she did not buy.
@@ -1023,12 +1025,13 @@ describe('history and stats', () => {
       expect(nights[0]).toMatchObject({ difference: rs(100), buyInCount: 3 });
       expect(players[0]).toMatchObject({
         displayName: 'Meera',
-        netProfit: rs(600),
+        netProfit: rs(900),
         totalExpenseShare: rs(300),
+        totalDinnerPaid: rs(300),
         dinnersCarried: 1,
         rebuys: 0,
       });
-      expect(players[1]).toMatchObject({ displayName: 'Ravi', rebuys: 1, dinnersCarried: 0 });
+      expect(players[1]).toMatchObject({ displayName: 'Ravi', rebuys: 1, totalDinnerPaid: 0, dinnersCarried: 0 });
     });
 
     it('say how everyone did each night, and who is on a run', async () => {

@@ -125,7 +125,9 @@ export function serializeGame(game: GameWithRelations, canManage: boolean) {
         notes: player.notes,
         tableNet: line?.tableNet ?? null,
         expenseShare: line?.expenseShare ?? 0,
+        dinnerShare: line?.dinnerShare ?? 0,
         net: line?.net ?? null,
+        effectiveNet: line?.effectiveNet ?? null,
         isWinner: line?.isWinner ?? false,
         isTopWinner: line?.isTopWinner ?? false,
       };

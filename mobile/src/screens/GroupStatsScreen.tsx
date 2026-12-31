@@ -27,7 +27,7 @@ import type { GroupPlayerStats, GroupStats } from '../api/types';
 
 type Period = 'ALL' | 'YEAR' | 'D90' | 'D30';
 type Breakdown = 'PLAYERS' | 'NIGHTS' | 'TRENDS';
-type Sort = 'NET' | 'BUYIN' | 'REBUYS';
+type Sort = 'NET' | 'BUYIN' | 'REBUYS' | 'DINNER';
 
 /** Where a period starts, in the time of whoever is looking. */
 function startOf(period: Period): string | undefined {
@@ -42,6 +42,7 @@ const SORTS: Record<Sort, (row: GroupPlayerStats) => number> = {
   NET: (row) => row.netProfit,
   BUYIN: (row) => row.totalBuyIn,
   REBUYS: (row) => row.rebuys,
+  DINNER: (row) => row.totalDinnerPaid,
 };
 
 /** The whole group's numbers. */
@@ -153,9 +154,10 @@ export const GroupStatsScreen = inGroup(function GroupStats() {
                 value={sort}
                 onChange={setSort}
                 options={[
-                  { value: 'NET', label: 'Net' },
+                  { value: 'NET', label: 'Winnings' },
                   { value: 'BUYIN', label: 'Bought in' },
                   { value: 'REBUYS', label: 'Rebuys' },
+                  { value: 'DINNER', label: 'Dinner' },
                 ]}
               />
               <Card padded={false} style={styles.list}>
@@ -182,12 +184,22 @@ export const GroupStatsScreen = inGroup(function GroupStats() {
                     <View style={styles.figures}>
                       <Figure label="Bought in" value={formatMoney(row.totalBuyIn)} />
                       <Figure label="Cashed out" value={formatMoney(row.totalCashOut)} />
-                      <Figure label="Costs" value={formatMoney(row.totalExpenseShare)} />
+                      <Figure
+                        label="Other costs"
+                        value={formatMoney(row.totalExpenseShare - row.totalDinnerPaid)}
+                      />
                     </View>
                     <View style={styles.figures}>
                       <Figure label="Avg buy-in" value={formatMoney(row.averageBuyIn)} />
                       <Figure label="Rebuys" value={String(row.rebuys)} />
-                      <Figure label="Dinners paid" value={String(row.dinnersCarried)} />
+                      <Figure
+                        label="Paid for dinner"
+                        value={
+                          row.dinnersCarried > 0
+                            ? `${formatMoney(row.totalDinnerPaid)} (${row.dinnersCarried}×)`
+                            : formatMoney(0)
+                        }
+                      />
                     </View>
                   </Pressable>
                 ))}
@@ -223,7 +235,7 @@ export const GroupStatsScreen = inGroup(function GroupStats() {
                   </View>
                   <Text style={styles.winner} numberOfLines={1}>
                     {night.topWinner
-                      ? `${night.topWinner.displayName} won the most, ${formatMoney(night.topWinner.tableNet ?? 0, { signed: true })} before costs`
+                      ? `${night.topWinner.displayName} won the most, ${formatMoney(night.topWinner.tableNet ?? 0, { signed: true })}`
                       : 'Nobody finished ahead'}
                   </Text>
                 </Pressable>

@@ -317,7 +317,7 @@ export function GameDetailScreen() {
             <Text style={[styles.headCell, styles.headName]}>Player</Text>
             <Text style={styles.headCell}>In</Text>
             <Text style={styles.headCell}>Out</Text>
-            <Text style={[styles.headCell, styles.headNet]}>Net</Text>
+            <Text style={[styles.headCell, styles.headNet]}>Winnings</Text>
           </View>
           {ranked.map((player, index) => (
             <Pressable
@@ -364,7 +364,7 @@ export function GameDetailScreen() {
                 </View>
               </View>
 
-              <Text style={styles.playerSub} numberOfLines={2}>
+              <Text style={styles.playerSub} numberOfLines={3}>
                 {seatSubtitle(player)}
               </Text>
             </Pressable>
@@ -504,7 +504,12 @@ function seatSubtitle(player: GamePlayerLine): string {
 
   const out = player.cashedOutAt ? `cashed out ${formatTime(player.cashedOutAt)}` : 'cashed out';
   if (player.expenseShare > 0) {
-    return `${trips} · ${out} · less ${formatMoney(player.expenseShare)} of the costs`;
+    const other = player.expenseShare - player.dinnerShare;
+    const paid = [
+      player.dinnerShare > 0 ? `${formatMoney(player.dinnerShare)} for dinner` : null,
+      other > 0 ? `${formatMoney(other)} of other costs` : null,
+    ].filter(Boolean);
+    return `${trips} · ${out}\npays ${paid.join(' and ')} · ${player.isWinner ? 'effective' : 'after costs'} ${formatMoney(player.effectiveNet ?? 0, { signed: true })}`;
   }
   return `${trips} · ${out}`;
 }

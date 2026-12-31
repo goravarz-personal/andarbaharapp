@@ -111,10 +111,14 @@ export interface GamePlayerLine {
   isPlaying: boolean;
   isBanker: boolean;
   notes: string | null;
-  tableNet: number | null;
+  /** Everything they are carrying: dinner, plus their part of any other cost. */
   expenseShare: number;
-  /** What the night came to for them. Null while still playing. */
+  /** The dinner part of it. Only ever the top winner's. */
+  dinnerShare: number;
+  /** Winnings: cash-out less buy-ins, no costs taken off. Null while still playing. */
   net: number | null;
+  /** What is left of the winnings once they have paid their costs. */
+  effectiveNet: number | null;
   isWinner: boolean;
   isTopWinner: boolean;
 }
@@ -186,7 +190,6 @@ export interface Game {
     userId: string;
     displayName: string;
     net: number | null;
-    tableNet: number | null;
   } | null;
 }
 
@@ -200,6 +203,10 @@ export interface PlayerStats {
   bestGame: number;
   worstGame: number;
   averageNet: number;
+  /** Paid for dinner on nights they won the most. Not taken off any winnings. */
+  totalDinnerPaid: number;
+  /** How many nights that was. */
+  dinnersCarried: number;
   lastPlayedOn: string | null;
 }
 
@@ -211,9 +218,10 @@ export interface HistoryRow {
   playerCount: number;
   buyIn: number;
   cashOut: number;
-  tableNet: number;
   expenseShare: number;
+  dinnerShare: number;
   net: number;
+  effectiveNet: number;
   isWinner: boolean;
   isTopWinner: boolean;
 }
@@ -267,7 +275,6 @@ export interface GroupPlayerStats extends PersonRef, PlayerStats {
   rebuys: number;
   averageBuyIn: number;
   totalExpenseShare: number;
-  dinnersCarried: number;
   /** Wins in a row over the nights they played, up to the latest one. */
   currentStreak: number;
   longestStreak: number;

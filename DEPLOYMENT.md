@@ -163,7 +163,7 @@ afterwards from memory.
 5. As people leave, tap their name and **Cash out** with what they handed back.
    That happens once — if the number was wrong, undo it and do it again.
 
-Until the last person has cashed out the night is simply unfinished: no net, no
+Until the last person has cashed out the night is simply unfinished: no winnings, no
 winner, and nothing on anyone's record. Once everyone is out, the app checks
 the chips add up, names whoever won the most, and says what they owe each
 person who bought food.

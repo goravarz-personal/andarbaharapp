@@ -30,11 +30,19 @@ export interface PlayerLedgerLine {
   cashOut: number | null;
   /** Still at the table - no cash-out yet, so no result to speak of. */
   isPlaying: boolean;
-  /** How they did at the table, before any costs. Null while still playing. */
+  /** The same figure as `net`. Kept for phones still running an older app. */
   tableNet: number | null;
+  /** Everything they are carrying: dinner, plus their part of any other cost. */
   expenseShare: number;
-  /** What the night came to for them. Null while still playing. */
+  /** The dinner part of it. Only ever the top winner's. */
+  dinnerShare: number;
+  /**
+   * Their winnings: cash-out less buy-ins, and nothing else. What they paid for
+   * dinner is never taken off this. Null while still playing.
+   */
   net: number | null;
+  /** What is left of the winnings once they have paid their costs. */
+  effectiveNet: number | null;
   isBanker: boolean;
   isWinner: boolean;
   isTopWinner: boolean;
@@ -82,7 +90,7 @@ function buyInTotal(player: LedgerPlayerInput): number {
  * is not crowned by default. Until somebody is up there is no top winner, and
  * dinner has nobody to land on yet.
  *
- * Judged on the table result rather than the final net, deliberately: dinner
+ * Judged on winnings rather than what is left after costs, deliberately: dinner
  * lands on this player, so working it out from a number dinner has already
  * changed would chase its own tail. Ties break towards the bigger cash-out,
  * then the seat id, so the same game always names the same person.
@@ -129,8 +137,8 @@ function shareOf(expense: LedgerExpenseInput, topWinnerId: string | null): Map<s
  * Work out the ledger for one game.
  *
  * Chips come from the banker and go back to the banker, so once everyone has
- * cashed out the buy-ins and the cash-outs have to match. Costs are then taken
- * off the people carrying them.
+ * cashed out the buy-ins and the cash-outs have to match. Costs are kept beside
+ * the winnings, never taken off them: `effectiveNet` is the one that has them off.
  */
 export function computeGameLedger(
   players: LedgerPlayerInput[],
@@ -140,18 +148,21 @@ export function computeGameLedger(
   const topWinnerId = topWinner?.userId ?? null;
 
   const shareByUser = new Map<string, number>();
+  const dinnerByUser = new Map<string, number>();
   for (const expense of expenses) {
     for (const [userId, amount] of shareOf(expense, topWinnerId)) {
       shareByUser.set(userId, (shareByUser.get(userId) ?? 0) + amount);
+      if (expense.type === 'DINNER') {
+        dinnerByUser.set(userId, (dinnerByUser.get(userId) ?? 0) + amount);
+      }
     }
   }
 
   const lines: PlayerLedgerLine[] = players.map((player) => {
     const buyIn = buyInTotal(player);
     const isPlaying = player.cashOut === null;
-    const tableNet = isPlaying ? null : (player.cashOut ?? 0) - buyIn;
+    const net = isPlaying ? null : (player.cashOut ?? 0) - buyIn;
     const expenseShare = shareByUser.get(player.userId) ?? 0;
-    const net = tableNet === null ? null : tableNet - expenseShare;
 
     return {
       userId: player.userId,
@@ -160,11 +171,13 @@ export function computeGameLedger(
       buyInCount: player.buyIns.length,
       cashOut: player.cashOut,
       isPlaying,
-      tableNet,
+      tableNet: net,
       expenseShare,
+      dinnerShare: dinnerByUser.get(player.userId) ?? 0,
       net,
+      effectiveNet: net === null ? null : net - expenseShare,
       isBanker: player.isBanker,
-      // Finishing ahead is what counts as a win - after the night's costs.
+      // Finishing ahead at the table is what counts as a win, whatever dinner cost.
       isWinner: net !== null && net > 0,
       isTopWinner: player.userId === topWinnerId,
     };
