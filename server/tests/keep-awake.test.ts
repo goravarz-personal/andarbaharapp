@@ -46,17 +46,17 @@ describe('keeping the server awake', () => {
     expect(complaint).toHaveBeenCalledTimes(2);
   });
 
-  it('lets itself sleep from 4am to 6am and 11am to 8pm in India', () => {
-    for (const time of ['04:00', '05:00', '11:00', '15:00', '19:00']) {
+  it('lets itself sleep from 4am to 6am and 11am to 6pm in India', () => {
+    for (const time of ['04:00', '05:00', '11:00', '15:00', '17:00']) {
       expect(isQuiet(inIndia(time)), time).toBe(true);
     }
-    for (const time of ['00:00', '03:59', '06:00', '10:59', '20:00', '23:59']) {
+    for (const time of ['00:00', '03:59', '06:00', '10:59', '18:00', '23:59']) {
       expect(isQuiet(inIndia(time)), time).toBe(false);
     }
   });
 
   it('stays awake once it has been woken shortly before the end of a quiet spell', () => {
-    for (const time of ['05:27', '05:59', '19:27', '19:59']) {
+    for (const time of ['05:27', '05:59', '17:27', '17:59']) {
       expect(isQuiet(inIndia(time)), time).toBe(false);
     }
   });
@@ -69,7 +69,7 @@ describe('keeping the server awake', () => {
     timer = keepAwake('https://example.test');
     await vi.advanceTimersByTimeAsync(60 * MINUTE);
     expect(fetched).toHaveBeenCalledTimes(1);
-    vi.setSystemTime(inIndia('19:28'));
+    vi.setSystemTime(inIndia('17:28'));
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(fetched).toHaveBeenCalledTimes(2);
   });

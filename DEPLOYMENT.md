@@ -215,19 +215,19 @@ export option for a copy of your own.
 <a id="staying-awake"></a>
 **Staying awake.** The API visits its own public address every 5 minutes, so
 Render does not put it to sleep. To save Render's free hours it stops doing that
-at quiet times, in India time: **4am to 6am and 11am to 8pm**. Whoever opens the
+at quiet times, in India time: **4am to 6am and 11am to 6pm**. Whoever opens the
 app then, after 15 minutes without anybody else, waits about a minute.
 
 A sleeping server cannot wake itself, so the **Wake the server** job on GitHub
-does it, starting about half an hour before 6am and 8pm. To change the hours,
+does it, starting about half an hour before 6am and 6pm. To change the hours,
 change them in both `server/src/lib/keepAwake.ts` and
 `.github/workflows/wake-server.yml`.
 
 - **GitHub switches the job off after 60 days without any change to the
-  repository.** If the app is slow at 8pm again, open **Actions** → **Wake the
+  repository.** If the app is slow at 6pm again, open **Actions** → **Wake the
   server** on GitHub and choose **Enable workflow**. The same page has **Run
   workflow**, to wake the server by hand.
-- Render gives each workspace 750 free hours a month, and this uses about 450,
+- Render gives each workspace 750 free hours a month, and this uses about 510,
   plus any daytime use. Another free web service in the same workspace shares
   them, and if they run out Render switches the API off until the next month.
   The app half is a static site and uses none.
