@@ -20,8 +20,8 @@ Three pieces, each free:
 
 The app and the API are kept separate on purpose. On the free plan Render puts
 an API to sleep after 15 minutes without a visitor, and it takes about a minute
-to wake up. This one [visits itself](#staying-awake) to stay awake. After a
-restart it can still be slow to answer for a minute, and because the app is a
+to wake up. This one [visits itself](#staying-awake) to stay awake, except at quiet
+times of the day. When it does have to wake up, and because the app is a
 separate piece it opens instantly even then, and says what it is waiting for.
 
 ---
@@ -214,16 +214,26 @@ export option for a copy of your own.
 
 <a id="staying-awake"></a>
 **Staying awake.** The API visits its own public address every 5 minutes, so
-Render's free plan never sees 15 quiet ones. Two things to know:
+Render does not put it to sleep. To save Render's free hours it stops doing that
+at quiet times, in India time: **4am to 6am and 11am to 8pm**. Whoever opens the
+app then, after 15 minutes without anybody else, waits about a minute.
 
-- Render gives each workspace 750 free hours a month, and staying awake all
-  month uses up to 744. **Do not run another free web service in the same Render
-  workspace.** If the hours run out, Render switches the API off until the next
-  month. The app half is a static site and uses none.
-- Render may still restart a free server whenever it likes, which means a slow
-  minute now and then. To rule that out too, open `aadarbahar-api` →
-  **Settings** → **Instance Type** → **Starter ($7/month)**. Nothing else
-  changes.
+A sleeping server cannot wake itself, so the **Wake the server** job on GitHub
+does it, starting about half an hour before 6am and 8pm. To change the hours,
+change them in both `server/src/lib/keepAwake.ts` and
+`.github/workflows/wake-server.yml`.
+
+- **GitHub switches the job off after 60 days without any change to the
+  repository.** If the app is slow at 8pm again, open **Actions** → **Wake the
+  server** on GitHub and choose **Enable workflow**. The same page has **Run
+  workflow**, to wake the server by hand.
+- Render gives each workspace 750 free hours a month, and this uses about 450,
+  plus any daytime use. Another free web service in the same workspace shares
+  them, and if they run out Render switches the API off until the next month.
+  The app half is a static site and uses none.
+- Render may restart a free server whenever it likes, and does not like free
+  servers being kept awake. To be rid of both, and of the quiet hours, open
+  `aadarbahar-api` → **Settings** → **Instance Type** → **Starter ($7/month)**.
 
 **If you stop paying attention to it.** Neon suspends a database that has had
 no queries for a long stretch on the free plan, but the data stays. It wakes up
@@ -234,7 +244,7 @@ on the next request.
 ## When something is wrong
 
 **"Could not reach the server" when signing in.**
-The API is probably restarting — wait a minute and try again. If it
+The API is probably waking up — wait a minute and try again. If it
 persists, open `https://aadarbahar-api.onrender.com/api/health` in a browser.
 You should see `{"ok":true,...}`. If you see an error instead, go to the Render
 dashboard, open `aadarbahar-api`, and read the **Logs** tab — the message there
