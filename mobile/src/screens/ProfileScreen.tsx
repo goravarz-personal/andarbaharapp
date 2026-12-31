@@ -19,6 +19,8 @@ import {
 import { InstallCard } from '../components/InstallCard';
 import { useApiQuery } from '../state/useApiQuery';
 import { useAuth } from '../state/AuthContext';
+import { API_URL_IS_FIXED } from '../state/apiUrl';
+import { openPrivacyPolicy } from '../utils/webPages';
 import { displayPhone } from '../utils/phone';
 import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
@@ -189,11 +191,25 @@ export function ProfileScreen() {
           left={<Ionicons name="logo-whatsapp" size={18} color={colors.feltSoft} />}
           onPress={() => navigation.navigate('AddPhone')}
         />
+        {API_URL_IS_FIXED ? null : (
+          <Row
+            title="Server"
+            subtitle={apiUrl}
+            left={<Ionicons name="cloud-outline" size={18} color={colors.feltSoft} />}
+            onPress={() => navigation.navigate('ServerSettings')}
+          />
+        )}
         <Row
-          title="Server"
-          subtitle={apiUrl}
-          left={<Ionicons name="cloud-outline" size={18} color={colors.feltSoft} />}
-          onPress={() => navigation.navigate('ServerSettings')}
+          title="Privacy policy"
+          subtitle="What we keep, and why"
+          left={<Ionicons name="lock-closed-outline" size={18} color={colors.feltSoft} />}
+          onPress={() => void openPrivacyPolicy()}
+        />
+        <Row
+          title="Delete my account"
+          subtitle="Leave for good"
+          left={<Ionicons name="trash-outline" size={18} color={colors.loss} />}
+          onPress={() => navigation.navigate('DeleteAccount')}
           last
         />
       </Card>

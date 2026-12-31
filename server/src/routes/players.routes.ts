@@ -9,6 +9,7 @@ import { asyncHandler, validateBody } from '../middleware/validate';
 import { sensitiveLimiter } from '../middleware/rateLimit';
 import { createPlayerSchema, resetPasswordSchema, updatePlayerSchema } from '../types/schemas';
 import { logChange } from '../services/change.service';
+import { isDeletedAccount, notDeletedAccount } from '../services/account.service';
 import { activeMember, endMembership, lockGroup } from '../services/group.service';
 import { emptyToNull, pickAvatarColor, serializeUser, USERNAME_TAKEN } from '../services/user.service';
 import { getPlayerHistory, getLeaderboard, summarise } from '../services/stats.service';
@@ -44,6 +45,7 @@ function isManagedHere({ groupId, user }: Member): boolean {
 }
 
 function assertCanManageAccount(req: Request, member: Member): void {
+  if (isDeletedAccount(member.user)) throw ApiError.conflict('That account has been deleted.');
   if (currentUser(req).isSuperAdmin || isManagedHere(member)) return;
   throw ApiError.forbidden(
     `${member.user.displayName} looks after their own account. Only they or a SuperAdmin can change that.`,
@@ -85,7 +87,7 @@ playersRouter.get(
   asyncHandler(async (req, res) => {
     const groupId = currentGroup(req).id;
     const members = await prisma.membership.findMany({
-      where: { groupId, ...(req.query.includeInactive === 'true' ? {} : activeMember) },
+      where: { groupId, ...(req.query.includeInactive === 'true' ? { user: notDeletedAccount } : activeMember) },
       include: memberInclude(groupId),
       orderBy: { user: { displayName: 'asc' } },
     });

@@ -376,6 +376,11 @@ in `eas.json`, so change it there if the API moves.
 - Both stores restrict gambling apps. This is a private ledger: nobody bets,
   pays or gets paid in it. The review notes should say so, and it could still
   be refused.
-- Both want a privacy policy at a public address, since the app keeps names and
-  phone numbers.
+- Both want a privacy policy at a public address, and Google wants a page about
+  deleting an account. They are `mobile/public/privacy.html` and
+  `account-deletion.html`, served by the web app. Keep them true: if the app
+  starts keeping something new, say so there. **A contact address has to be added
+  to the policy first.**
+- Accounts can be deleted from the You tab. SuperAdmins have to hand the job over
+  before they can.
 - Reviewers need a demo sign-in, and the server awake when they use it.

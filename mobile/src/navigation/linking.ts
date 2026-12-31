@@ -35,6 +35,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       SuperAdmin: 'superadmin',
       ChangePassword: 'password',
       AddPhone: 'phone',
+      DeleteAccount: 'you/delete',
       ShareNight: 'games/:gameId/share',
       Poll: 'poll',
       ServerSettings: 'server',

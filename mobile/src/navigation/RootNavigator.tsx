@@ -28,6 +28,7 @@ import { PlayerDetailScreen } from '../screens/PlayerDetailScreen';
 import { AddPlayerScreen } from '../screens/AddPlayerScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { ChangePasswordScreen } from '../screens/ChangePasswordScreen';
+import { DeleteAccountScreen } from '../screens/DeleteAccountScreen';
 import { AddPhoneScreen } from '../screens/AddPhoneScreen';
 import { ShareNightScreen } from '../screens/ShareNightScreen';
 import { PollScreen } from '../screens/PollScreen';
@@ -101,8 +102,8 @@ export function RootNavigator() {
 
   // Someone signed in with a password an admin handed them has one job first.
   const mustChangePassword = status === 'signedIn' && user?.mustChangePassword;
-  // Then a number to send the night's results to. Both are walls rather than
-  // prompts: there is nothing else in the app until they are done.
+  // Then they are asked, once, for a number to send the night's results to.
+  // Nothing else shows until the first is done and the second is answered.
   //
   // Both screens are in the main stack too, for opening by choice. The
   // navigationKey says the wall is a different screen from that one, so once
@@ -167,6 +168,7 @@ export function RootNavigator() {
             <Stack.Screen name="SuperAdmin" component={SuperAdminScreen} options={{ title: 'SuperAdmin' }} />
             <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change password' }} />
             <Stack.Screen name="AddPhone" component={AddPhoneScreen} options={{ title: 'Your mobile number' }} />
+            <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete my account' }} />
             <Stack.Screen name="ShareNight" component={ShareNightScreen} options={{ title: 'Send the summary' }} />
             <Stack.Screen name="Poll" component={PollScreen} options={{ title: 'Who is coming?' }} />
             <Stack.Screen name="ServerSettings" component={ServerSettingsScreen} options={{ title: 'Server' }} />

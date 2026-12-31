@@ -18,6 +18,9 @@ export async function ensureAdminExists(): Promise<void> {
   });
 
   if (existing) return ensureSuperAdminExists();
+  // Whoever had that account has handed the job over and deleted it. Making it
+  // again would let the old password back in.
+  if ((await prisma.user.count({ where: { isSuperAdmin: true } })) > 0) return;
 
   const usingDefaultPassword = env.admin.password === 'admin123';
 

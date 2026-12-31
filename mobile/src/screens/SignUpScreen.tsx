@@ -5,6 +5,7 @@ import { Button, Card, TextField } from '../components';
 import { useAuth } from '../state/AuthContext';
 import { ApiError } from '../api/client';
 import { looksLikeANumber } from '../utils/phone';
+import { openPrivacyPolicy } from '../utils/webPages';
 import { colors, font, spacing } from '../theme';
 
 /** An account of your own, without waiting for an admin to make one. */
@@ -25,7 +26,7 @@ export function SignUpScreen() {
     const missing: Record<string, string> = {};
     if (!displayName.trim()) missing.displayName = 'What should the others call you?';
     if (username.trim().length < 3) missing.username = 'Pick at least 3 characters.';
-    if (!looksLikeANumber(phone)) missing.phone = 'That does not look like a mobile number yet.';
+    if (phone.trim() && !looksLikeANumber(phone)) missing.phone = 'That does not look like a mobile number yet.';
     if (password.length < 6) missing.password = 'Pick at least 6 characters.';
     setFieldErrors(missing);
     if (Object.keys(missing).length > 0) return;
@@ -35,7 +36,7 @@ export function SignUpScreen() {
       await signUp({
         displayName: displayName.trim(),
         username: username.trim().toLowerCase(),
-        phone: phone.trim(),
+        phone: phone.trim() || undefined,
         password,
       });
     } catch (caught) {
@@ -69,7 +70,7 @@ export function SignUpScreen() {
           hint="What you sign in with, and what a group invites you by."
         />
         <TextField
-          label="Mobile number"
+          label="Mobile number (optional)"
           value={phone}
           onChangeText={setPhone}
           keyboardType="phone-pad"
@@ -91,10 +92,17 @@ export function SignUpScreen() {
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </Card>
+      <Button
+        label="What we keep, and why"
+        variant="ghost"
+        style={styles.privacy}
+        onPress={() => void openPrivacyPolicy()}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  privacy: { marginTop: spacing(3) },
   error: { ...font.small, color: colors.loss, marginTop: -spacing(1) },
 });

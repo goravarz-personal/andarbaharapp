@@ -11,18 +11,17 @@ import { colors, font, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 
 /**
- * Collects the one thing the app cannot work without: a number WhatsApp can
- * reach. The night's summary goes out on WhatsApp, so a player with no number
- * is a player who never gets told how the night went.
+ * Asks for a number WhatsApp can reach. The night's summary goes out on
+ * WhatsApp, so a player with no number is not sent how the night went.
  *
- * Shown as a wall rather than a prompt when it is forced - there is nothing
- * else to do in the app until it is filled in - and as an ordinary editable
- * screen when someone opens it themselves.
+ * Everybody without one is asked once, on the way in, and may say no: Apple
+ * does not allow an app to insist on a number it can work without. It is also
+ * an ordinary editable screen when someone opens it themselves.
  */
 export function AddPhoneScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AddPhone'>>();
   const navigation = useNavigation();
-  const { api, user, refreshUser, signOut } = useAuth();
+  const { api, user, refreshUser, skipPhone } = useAuth();
   const forced = route.params?.forced ?? false;
 
   const [phone, setPhone] = useState(user?.phone ?? '');
@@ -88,10 +87,10 @@ export function AddPhoneScreen() {
 
       {forced ? (
         <Button
-          label="Sign out instead"
+          label="Not now"
           variant="ghost"
-          style={styles.signOut}
-          onPress={() => void signOut()}
+          style={styles.skip}
+          onPress={skipPhone}
         />
       ) : null}
     </Screen>
@@ -125,5 +124,5 @@ const styles = StyleSheet.create({
     marginTop: spacing(4),
     paddingHorizontal: spacing(1),
   },
-  signOut: { marginTop: spacing(6) },
+  skip: { marginTop: spacing(6) },
 });
