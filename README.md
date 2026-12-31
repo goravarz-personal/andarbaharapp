@@ -45,7 +45,7 @@ so once everybody has cashed out the two totals have to match:
 total cash-in  =  total cash-out
 ```
 
-Until the last person stands up the night is simply unfinished: no net, no
+Until the last person stands up the night is simply unfinished: no winnings, no
 winner, no dinner bill, and nothing on anyone's record.
 
 **Ending it is the admin's call.** Everybody having cashed out is what *allows*
@@ -67,11 +67,17 @@ Correct someone's cash-out weeks later and the bill follows whoever that makes
 the top winner. Anything else is carried by whoever says they will — one
 person, or split evenly between several.
 
-**Net.** A player's real result, worked out for them:
+**Winnings.** What a player won or lost at the table, worked out for them:
 
 ```
-net  =  (cash-out - cash-in)  -  their share of the night's costs
+winnings           =  cash-out - cash-in
+effective winning  =  winnings - dinner and any other cost they are carrying
 ```
+
+Winnings are winnings: every total, ranking, streak and trend uses the first
+line, and dinner is never taken off it. The effective winning is shown beside it
+on the night, on the player's cash-out and in the WhatsApp summary. What each
+player has paid for dinner over time is kept as a figure of its own.
 
 Nobody is marked as the winner by hand. Anyone who finishes ahead counts as a
 win; the single biggest result is the one who buys dinner. Somebody who
@@ -101,7 +107,8 @@ the app asks for one the first time they sign in without it: a player with no
 number is a player who never hears how the night went. Numbers are stored the
 one way a WhatsApp link can use them, so "98765 43210" and "+91 98765 43210"
 become the same thing. Every player sees every game, the leaderboard, and their
-own history: nights played, win rate, lifetime net, best and worst nights.
+own history: nights played, win rate, lifetime winnings, what they have paid for
+dinner, best and worst nights.
 
 **Admin.** Full control of one group: opens games and runs the table, adds
 players, promotes other admins, and deletes anything that was entered wrong. A deleted night can be brought back, and a
@@ -115,8 +122,8 @@ account named in `ADMIN_USERNAME`.
 **Group stats.** Everyone gets a page of the whole group's numbers, for all
 time, this year, or the last 90 or 30 days: chips bought, the average and
 biggest pot, what dinner and everything else cost, and any night that does not
-add up. Below that it goes player by player — bought in, cashed out, costs,
-rebuys, dinners paid — or night by night. *Trends* charts each player's running
+add up. Below that it goes player by player — bought in, cashed out, other costs,
+rebuys, how much they paid for dinner and how often — or night by night. *Trends* charts each player's running
 total, ranks every month on its own, and keeps track of winning streaks. Only
 finished nights count.
 
@@ -216,23 +223,23 @@ order, so the shares always add back up to exactly what was spent.
 
 ### Ledgers are derived, never stored
 
-Nothing about a result is saved — not the net, not who won, not who owes for
+Nothing about a result is saved — not the winnings, not who won, not who owes for
 dinner. It is all worked out from the chips and the costs as they stand right
 now, so correcting a cash-out three weeks later moves every number that depends
 on it, including which player the dinner bill lands on.
 `server/src/services/ledger.service.ts` holds the whole calculation, and it is
 the part covered by the most tests.
 
-The top winner is judged on the **table** result rather than the final net, and
+The top winner is judged on winnings rather than the effective winning, and
 deliberately so: dinner lands on that player, so picking them from a number
 dinner has already changed would chase its own tail. Only players who have
 cashed out can be judged, and only those who finished ahead — mid-way through a
 night the first person to bust out is not crowned by default, and dinner simply
 has nobody to land on yet.
 
-Note that the table is collectively *down* by whatever the night cost — that
-money went to the restaurant. Sum everyone's net for a game and you get the
-costs back, negated. That is the books being right, not wrong.
+On a night that balances, everyone's winnings add up to zero. The effective
+winnings add up to what the night cost, negated: that money went to the
+restaurant. That is the books being right, not wrong.
 
 ### Who can do what
 
@@ -256,8 +263,8 @@ A few rules are deliberate rather than incidental:
   behind that check, and a test walks all sixteen of them to prove it.
 - **Cashing out happens once.** A second attempt is refused, as is a buy-in
   after somebody has cashed out; undo the cash-out first.
-- **Winning is not something anyone ticks.** Finish ahead once the costs come
-  off and it counts as a win; several people can win the same night, but only
+- **Winning is not something anyone ticks.** Finish ahead at the table
+  and it counts as a win; several people can win the same night, but only
   the biggest result buys dinner.
 - **One banker per game**, because somebody has to be holding the cash.
 - **Only an admin ends a night, and only once everyone has cashed out.** An
@@ -327,7 +334,7 @@ the group you joined first. A game's own routes go by the group it belongs to.
 | `GET` | `/dashboard` | One group's figures |
 | `GET` | `/stats` | The whole group's numbers, `?from=` to narrow |
 | `GET` `POST` | `/players` | Roster · add (admin) |
-| `GET` | `/players/leaderboard` | Ranked by lifetime net |
+| `GET` | `/players/leaderboard` | Ranked by lifetime winnings |
 | `GET` | `/players/:id` | Profile, stats and history |
 | `PATCH` `DELETE` | `/players/:id` | Edit · remove (admin) |
 | `POST` | `/players/:id/reset-password` | Admin |

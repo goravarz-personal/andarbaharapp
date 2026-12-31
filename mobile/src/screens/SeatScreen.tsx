@@ -136,14 +136,10 @@ export function SeatScreen() {
           />
         </View>
 
-        {/* Net only means something once they have stood up. */}
+        {/* Winnings only mean something once they have stood up. */}
         <View style={styles.netRow}>
           <Text style={styles.netLabel}>
-            {seat.net === null
-              ? 'Net once they cash out'
-              : seat.expenseShare > 0
-                ? `Net, after ${formatMoney(seat.expenseShare)} of the night's costs`
-                : 'Net'}
+            {seat.net === null ? 'Winnings once they cash out' : 'Winnings'}
           </Text>
           {seat.net === null ? (
             <Text style={styles.netPending}>—</Text>
@@ -151,6 +147,32 @@ export function SeatScreen() {
             <Money value={seat.net} signed size="heading" />
           )}
         </View>
+        {seat.effectiveNet !== null && seat.expenseShare > 0 ? (
+          <View style={styles.costs}>
+            {seat.dinnerShare > 0 ? (
+              <CostRow label="Pays for dinner" value={formatMoney(seat.dinnerShare)} />
+            ) : null}
+            {seat.expenseShare > seat.dinnerShare ? (
+              <CostRow
+                label="Share of other costs"
+                value={formatMoney(seat.expenseShare - seat.dinnerShare)}
+              />
+            ) : null}
+            <CostRow
+              label={seat.isWinner ? 'Effective winning' : 'After costs'}
+              value={formatMoney(seat.effectiveNet, { signed: true })}
+            />
+            <CostRow
+              label="Cash-out left after costs"
+              value={formatMoney((seat.cashOut ?? 0) - seat.expenseShare)}
+            />
+            {seat.dinnerShare > 0 && !game.complete ? (
+              <Text style={styles.costNote}>
+                Dinner moves to somebody else if they cash out having won more.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </Card>
 
       <SectionHeader title={`Trips to the banker (${seat.buyIns.length})`} />
@@ -246,7 +268,8 @@ export function SeatScreen() {
               />
             </View>
             <Text style={styles.formHint}>
-              Everything they hand back to the banker, before the night&apos;s costs come off. This
+              Everything they hand back to the banker. Do not take dinner off: if they won the most,
+              the app works out what is left after dinner once you cash them out. This
               happens once — you can undo it if the number was wrong.
             </Text>
           </Card>
@@ -343,6 +366,15 @@ function buyInCaption(seat: GamePlayerLine): string {
   return `over ${seat.buyIns.length} trips`;
 }
 
+function CostRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.costRow}>
+      <Text style={styles.netLabel}>{label}</Text>
+      <Text style={styles.costValue}>{value}</Text>
+    </View>
+  );
+}
+
 function Figure({
   label,
   value,
@@ -390,6 +422,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing(3),
   },
   netLabel: { ...font.small, color: colors.inkMuted, flex: 1 },
+  costs: { gap: spacing(2) },
+  costRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing(3) },
+  costValue: { ...font.smallStrong, color: colors.ink },
+  costNote: { ...font.small, color: colors.inkFaint },
   netPending: { ...font.heading, color: colors.inkFaint },
 
   muted: { ...font.small, color: colors.inkMuted },

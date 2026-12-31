@@ -70,7 +70,7 @@ export function ShareNightScreen() {
             <Text style={styles.waitingText}>
               {game.players.length === 0
                 ? 'Seat the players first — there is nothing to write up yet.'
-                : 'Nothing is settled until the last player stands up: no net, no winner, and nobody carrying the dinner bill. Cash these out and the summary is ready.'}
+                : 'Nothing is settled until the last player stands up: no winnings, no winner, and nobody carrying the dinner bill. Cash these out and the summary is ready.'}
             </Text>
           </View>
         </Card>

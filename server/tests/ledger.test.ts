@@ -68,7 +68,10 @@ describe('findTopWinner', () => {
     );
     const b = ledger.lines.find((line) => line.userId === 'b');
     expect(b?.isTopWinner).toBe(true);
-    expect(b?.net).toBe(-300);
+    expect(b?.net).toBe(600);
+    expect(b?.effectiveNet).toBe(-300);
+    // Still a win: dinner does not turn a good night into a lost one.
+    expect(b?.isWinner).toBe(true);
   });
 
   it('breaks a tie the same way every time', () => {
@@ -105,9 +108,42 @@ describe('computeGameLedger', () => {
     );
 
     const [a, b, c] = ['a', 'b', 'c'].map((id) => ledger.lines.find((line) => line.userId === id));
-    expect(b).toMatchObject({ tableNet: 1000, expenseShare: 600, net: 400, isTopWinner: true });
+    expect(b).toMatchObject({ net: 1000, expenseShare: 600, dinnerShare: 600, effectiveNet: 400, isTopWinner: true });
     expect(a?.expenseShare).toBe(0);
     expect(c?.expenseShare).toBe(0);
+  });
+
+  it('reports winnings whole, with dinner beside them', () => {
+    const ledger = computeGameLedger(
+      [
+        player('AB', 3000, 5000),
+        rebuyer('CD', [3000, 1500], 0),
+        player('EF', 3000, 6000),
+        player('GH', 1500, 1000),
+      ],
+      [expense({ amount: 2000, paidById: 'EF' })],
+    );
+    expect(
+      ledger.lines.map((line) => [line.userId, line.net, line.dinnerShare, line.effectiveNet]),
+    ).toEqual([
+      ['AB', 2000, 0, 2000],
+      ['CD', -4500, 0, -4500],
+      ['EF', 3000, 2000, 1000],
+      ['GH', -500, 0, -500],
+    ]);
+    expect(ledger.balanced).toBe(true);
+  });
+
+  it('keeps other costs apart from dinner', () => {
+    const ledger = computeGameLedger(
+      [player('a', 1000, 500), player('b', 1000, 1500)],
+      [
+        expense({ id: 'e1', amount: 300 }),
+        expense({ id: 'e2', type: 'CARDS', amount: 100, shareUserIds: ['a', 'b'] }),
+      ],
+    );
+    expect(ledger.lines[0]).toMatchObject({ net: -500, dinnerShare: 0, expenseShare: 50, effectiveNet: -550 });
+    expect(ledger.lines[1]).toMatchObject({ net: 500, dinnerShare: 300, expenseShare: 350, effectiveNet: 150 });
   });
 
   it('splits a non-dinner cost evenly between whoever chipped in', () => {
@@ -149,8 +185,9 @@ describe('computeGameLedger', () => {
         expense({ id: 'e2', type: 'SNACKS', amount: 300, shareUserIds: ['a', 'c'] }),
       ],
     );
-    // Everyone has cashed out, so every net is a number.
-    expect(sum(ledger.lines.map((line) => line.net ?? Number.NaN))).toBe(-1200);
+    // Winnings cancel out; the costs only show once they are taken off.
+    expect(sum(ledger.lines.map((line) => line.net ?? Number.NaN))).toBe(0);
+    expect(sum(ledger.lines.map((line) => line.effectiveNet ?? Number.NaN))).toBe(-1200);
     expect(ledger.balanced).toBe(true);
   });
 
@@ -255,7 +292,7 @@ describe('dinner bought by several people', () => {
 
     expect(ledger.totals.dinner).toBe(1600);
     const b = ledger.lines.find((line) => line.userId === 'b');
-    expect(b).toMatchObject({ isTopWinner: true, expenseShare: 1600, net: -200 });
+    expect(b).toMatchObject({ isTopWinner: true, expenseShare: 1600, net: 1400, effectiveNet: -200 });
     // The people who bought the food carry none of it.
     expect(ledger.lines.find((line) => line.userId === 'a')?.expenseShare).toBe(0);
     expect(ledger.lines.find((line) => line.userId === 'c')?.expenseShare).toBe(0);
