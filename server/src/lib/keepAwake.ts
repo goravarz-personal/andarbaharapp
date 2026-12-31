@@ -12,14 +12,14 @@ const GIVE_UP_AFTER_MS = 30 * 1000;
 
 /**
  * When it is left to fall asleep, in minutes past midnight in India: 4am to 6am
- * and 11am to 8pm. The visits start again 45 minutes before the end, because a
+ * and 11am to 6pm. The visits start again 45 minutes before the end, because a
  * sleeping server cannot wake itself: .github/workflows/wake-server.yml does
  * it, from about half an hour before, and it then has to stay awake.
  */
 const START_EARLY = 45;
 const QUIET = [
   { from: 4 * 60, to: 6 * 60 - START_EARLY },
-  { from: 11 * 60, to: 20 * 60 - START_EARLY },
+  { from: 11 * 60, to: 18 * 60 - START_EARLY },
 ];
 
 /** India is five and a half hours ahead of UTC all year round. */
